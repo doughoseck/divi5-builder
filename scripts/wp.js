@@ -232,12 +232,38 @@ function flags(argv) {
   return out;
 }
 
+// Refuse options a command does not read (a typo such as `update-page --file x` used to be ignored without a word,
+// so the call "succeeded" and changed nothing). The allowed options are read from this file itself: every option the
+// command's own `case` block reads from the parsed flags, plus the ones the shared helpers above the switch read (keep
+// literal flag-object examples out of comments above the switch: they would count as allowed). Runs before
+// anything is sent. Unknown commands are left to the switch's own "unknown command" message.
+function checkFlags(cmd, f) {
+  const src = fs.readFileSync(__filename, 'utf8');
+  const sw = src.indexOf('switch (cmd)');
+  if (sw < 0) return;
+  const grab = (t) => new Set([...t.matchAll(/\bf(?:\.([A-Za-z_$][\w$]*)|\[['"]([\w-]+)['"]\])/g)].map((m) => m[1] || m[2]).filter((k) => k !== '_'));
+  const body = src.slice(sw);
+  const start = body.indexOf(`case '${cmd}':`);
+  if (start < 0) return;
+  const next = body.slice(start + 1).search(/\n\s*(case '[a-z0-9-]+':|default:)/);
+  const block = next < 0 ? body.slice(start) : body.slice(start, start + 1 + next);
+  // a retired command (reads no options, goes straight to die() with "use X instead") keeps its own message
+  if (!grab(block).size && /^case '[^']+':\s*\{\s*(\/\/[^\n]*\n\s*)*die\(/.test(block)) return;
+  const allowed = new Set([...grab(src.slice(0, sw)), ...grab(block)]);
+  const unknown = Object.keys(f).filter((k) => k !== '_' && !allowed.has(k));
+  if (unknown.length) {
+    die(`unknown option${unknown.length > 1 ? 's' : ''} for "${cmd}": ${unknown.map((k) => '--' + k).join(', ')}. ` +
+      `Options this command reads: ${[...allowed].sort().map((k) => '--' + k).join(', ') || '(none)'}`);
+  }
+}
+
 (async () => {
   const [site, cmd, ...rest] = process.argv.slice(2);
   if (!site || !cmd) die('usage: node wp.js <site> <command> [...]. See header of wp.js.');
+  const f = flags(rest);
+  checkFlags(cmd, f);
   const c = parseCreds(site);
   const api = c.url.replace(/\/$/, '') + '/wp-json/wp/v2';
-  const f = flags(rest);
 
   switch (cmd) {
     case 'whoami': {
