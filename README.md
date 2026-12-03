@@ -322,6 +322,7 @@ node scripts/variable-refs-test.js    # Divi 5.18 variables in values: {{gvid-}}
 node scripts/stale-guard-test.js      # page/post/canvas writes refuse when the content changed since the read; nested-variable placeholders and refusals
 node scripts/spec-check-test.js       # unknown spec keys are reported; every documented example checks clean
 node scripts/blocks-test.js           # block-level edits leave the rest of the page byte for byte
+node scripts/wpjs-options-test.js     # wp.js refuses options a command does not read; every documented example passes
 node scripts/vb-resave-check-test.js  # the Visual Builder re-save comparison, on a real Divi 5.15.1 before/after pair
 php  scripts/permissions-test.php     # who may call each page-building route
 php  scripts/double-load-test.php     # the plugin loaded twice (must-use + normal, two folders) never fatals

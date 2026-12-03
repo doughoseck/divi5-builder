@@ -157,6 +157,22 @@ CSS and hard-coded per-module values destroy that.
    forces a line height on every heading with `!important`, the module setting loses: override it for heroes in the
    site CSS (`.et_pb_fullwidth_header .header-content h1 { line-height: 1.15em !important; }`) and set the same value
    in each hero so the builder shows what the page shows.
+9. **Native Divi 5 before plugins; no Divi 4 compatibility mode.** When a plugin only exists to do something Divi 5
+   now does (sliders, carousels, popups, grids, image hover), rebuild it natively and retire the plugin. A native
+   rebuild may improve on the original; first find out what the old one does when clicked or hovered on the LIVE site.
+   A page that still renders through the Divi 4 compatibility layer is unfinished.
+10. **Custom code has two homes.** CSS goes in Divi's own Custom CSS boxes (module, row, section, layout, or Theme
+    Options for site-wide rules), never in a code snippet. PHP and JavaScript go in named, human-readable WPCode
+    snippets ("Site Name what it does (PHP)"), never in the child theme, Theme Options Integration or a Code module.
+    One exception: response headers on a site with a page cache go in `.htaccess` (the cache serves pages without PHP).
+11. **Never hard-delete; the user does.** Trash pages and posts, quarantine media, write SQL for the user to run after
+    a backup; switch plugins off rather than delete. Permanent deletes are the user's step, listed for them.
+12. **Every staging change is a written, re-runnable step.** On a staging-then-live project, record each change the
+    day it is made (what, where, the script, how to check it) in the project's go-live playbook, and write content
+    changes as scripts that refuse to run when the page is not what they expect. Go-live is a replay of that list.
+
+Lessons from Divi 4 to Divi 5 upgrades (migrator bugs, image descriptions, headings, Library items, old row classes,
+caching, Yoast and Gravity Forms over REST): `references/divi5-upgrade-lessons.md`.
 
 ## Prerequisites — required before you can do anything
 
