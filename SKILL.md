@@ -170,6 +170,13 @@ CSS and hard-coded per-module values destroy that.
 12. **Every staging change is a written, re-runnable step.** On a staging-then-live project, record each change the
     day it is made (what, where, the script, how to check it) in the project's go-live playbook, and write content
     changes as scripts that refuse to run when the page is not what they expect. Go-live is a replay of that list.
+13. **Code that reaches Divi itself goes in the divi5-builder plugin, never a site snippet.** The plugin's job is FULL
+    access to Divi (always on) plus optional, switch-guarded access to the rest of WordPress. When the skill cannot
+    reach part of Divi (a post type, a store, a builder setting, a route Divi hides or changes between versions),
+    fix it in the plugin: a change in `plugin/divi5-builder/` with a test, a version bump and a changelog line, then
+    a release. A temporary snippet on one site is not the fix (it is lost on the next site and on the next Divi
+    update). Rule 10 still holds for the SITE's own code (its features, its CSS). Example: Divi 5.20 stopped showing
+    canvases (`et_pb_canvas`) in the REST API; plugin 2.5.1 puts the route back.
 
 Lessons from Divi 4 to Divi 5 upgrades (migrator bugs, image descriptions, headings, Library items, old row classes,
 caching, Yoast and Gravity Forms over REST): `references/divi5-upgrade-lessons.md`.

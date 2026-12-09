@@ -32,6 +32,22 @@ function d5b_init_page_building(): void {
 
 }
 
+/**
+ * 2.5.1: Divi canvases (et_pb_canvas: popups and off-canvas areas) always in the REST API. Divi 5.19 registered the
+ * post type with show_in_rest, Divi 5.20 no longer does, so create-canvas / update-canvas / list-canvases found no
+ * route (go-live 2026-12-09). This puts the route back under its usual name for that one post type. WordPress's own
+ * post permissions apply (reading a draft or writing needs edit rights on the item; Divi gives the type the post
+ * capabilities). Divi versions that already show it are left as they are.
+ */
+if ( ! function_exists( 'd5b_canvas_rest_args' ) ) {
+function d5b_canvas_rest_args( $args, $post_type ) {
+	if ( 'et_pb_canvas' !== $post_type || ! is_array( $args ) ) { return $args; }
+	$args['show_in_rest'] = true;
+	if ( empty( $args['rest_base'] ) ) { $args['rest_base'] = 'et_pb_canvas'; }
+	return $args;
+}
+}
+
 /*
  * ---------------------------------------------------------------------
  * Design system WRITES (v1.8): global colours, design variables, presets

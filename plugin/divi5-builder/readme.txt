@@ -3,7 +3,7 @@ Contributors: doughoseck
 Tags: divi, rest api
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 2.5.0
+Stable tag: 2.5.1
 License: MIT
 
 Build and edit Divi 5 pages over the REST API, plus optional media audit, media clean-up and updates, each behind a switch that is off by default.
@@ -28,6 +28,9 @@ Use at your own risk. With the AI abilities switched on, this plugin lets connec
 From then on, a plugin installed the first way gets its updates in Dashboard > Updates, from GitHub Releases. A must-use copy is updated by replacing the folder.
 
 == Changelog ==
+
+= 2.5.1 =
+* Divi canvases (popups and off-canvas areas) are always reachable over the REST API again. Divi 5.20 stopped listing its canvas post type there (5.19 still did), so creating or editing a popup canvas over the API found no route. The plugin now switches the API route back on for that one post type, with WordPress's normal post permissions. Nothing else changes; updating from 2.5.0 asks nothing again.
 
 = 2.5.0 =
 * Updates now come from GitHub Releases. A new release shows in Dashboard > Updates like any other plugin update, and the plugins-status ability lists it. plugins-update installs it with a kept copy and the page check; plugins-rollback puts the previous version back; deactivating or deleting the plugin itself stays refused. Settings > Divi 5 Builder says where updates come from, the newest version and when it was checked, with a Check now link.
