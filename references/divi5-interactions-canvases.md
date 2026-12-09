@@ -260,11 +260,26 @@ click inside a YouTube/Vimeo iframe never reaches the page, and `removeVisibilit
 Only for popups that hold nothing but a video and a close button: in a menu popup a click on a parent menu item, and
 in a form popup a click in a field, would close it.
 
+**Close by clicking the backdrop in a FORM (or any) popup: native, a backdrop row** (proven 2026-12-09, Divi 5.20.1,
+a submission-form popup). Divi's click handler fires for any click inside the trigger AND calls `preventDefault`
+unless the click is on a link with a real href, so an interaction on the section or on the dialog row would close the
+popup on a click in a field and block checkboxes / the submit button. Instead add a row BEFORE the dialog row, as its
+sibling: admin label "Backdrop: click closes popup", position `fixed` top left offset 0, width / max-width 100%,
+height / min-height 100vh, padding 0, `zIndex` 0, one empty column, and the same click `toggleVisibility` interaction
+as the X (`interactionTrigger:"b<target>"`); dialog row `zIndex` 1. Clicks in the dialog never reach the backdrop
+(sibling, not parent). The wheel over the backdrop still scrolls a tall popup (the section is the scroller). When
+testing scroll with the browser tools, wait ~1.5 s before reading `scrollTop`: smooth scrolling makes an early read
+look "stuck". And the X: a text module after the icon is positioned too and paints over it, so real clicks miss while
+`el.click()` works. Test closing with a real click and `elementFromPoint` on the X, never only with `.click()`.
+
 **Divi stops the video itself** whenever an interaction hides a target: `<video>` is paused and a YouTube/Vimeo/
 Dailymotion/Facebook iframe gets its `src` emptied and set again 100 ms later, without `autoplay`. No script needed.
 
 **Esc: no native trigger.** A `keydown` listener that, for every visible popup, clicks the popup's own close trigger
 (`[class*="et-interaction-trigger-close"]`), so Divi closes it the normal way. Name close triggers `close<Target>`.
+Without a naming convention (existing popups): read `window.diviElementInteractionsData` (Divi prints it, keyed by
+module, each entry has `triggerClass`, `effect`, `target.targetClass`) and click the trigger INSIDE the visible popup
+whose click `toggleVisibility` targets that popup.
 
 **Logged-in users:** a popup fixed to the top ignores the admin bar. Inline `top`, `height`, `min-height` and
 `max-height` with `!important` (the popup's own `min-height:100vh` otherwise runs past the bottom of the screen).

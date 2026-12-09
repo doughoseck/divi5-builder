@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Divi 5 Builder
  * Description: Build and edit Divi 5 pages over the REST API, plus optional media audit, media clean-up and updates, each behind a switch that is off by default.
- * Version: 2.5.0
+ * Version: 2.5.1
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: divi5-builder skill
@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // Loaded twice (a must-use copy and a normal copy, or two folders): the first copy wins, the second does nothing.
 if ( defined( 'D5B_VERSION' ) ) { return; }
 
-define( 'D5B_VERSION', '2.5.0' );
+define( 'D5B_VERSION', '2.5.1' );
 define( 'D5B_FILE', __FILE__ );
 
 // An explicit list, not a directory scan: a file left behind by an older copy (copying over the folder by FTP does not
@@ -83,6 +83,10 @@ unset( $d5b_file );
 add_action( 'init', function () {
 	if ( ! defined( 'D5B_REST_VERSION' ) ) { d5b_init_page_building(); }
 } );
+
+// 2.5.1: Divi canvases always in the REST API (Divi 5.20 stopped showing them there). Before Divi registers its post
+// types on init, so the filter is in place when it does.
+add_filter( 'register_post_type_args', 'd5b_canvas_rest_args', 10, 2 );
 
 // Late, so an old copy's routes are already there to see.
 add_action( 'rest_api_init', 'd5b_gate', 99 );

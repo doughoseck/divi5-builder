@@ -6,7 +6,9 @@
  *                                                            # pulls the facts from the site into D/raw (needs the plugin)
  *                                                            # --resume: keep the tables a stopped scan finished
  *                                                            # --all-tables: also scan log-sized tables (over 200,000 rows)
- *   node media-audit.js crawl  <site> [--dir D] [--max-pages N]   # loads the public pages, notes every upload file they use
+ *   node media-audit.js crawl  <site> [--dir D] [--max-pages N] [--workers N] [--delay-ms N]
+ *                                                            # loads the public pages, notes every upload file they use
+ *                                                            # live site with visitors: --workers 1 --delay-ms 2000
  *   node media-audit.js report [--dir D] [--ignore-tables a,b]
  *                                                            # offline: classifies, writes D/REPORT.md and the CSV lists
  *                                                            # --ignore-tables: tables of plugins that are no longer used;
@@ -265,7 +267,11 @@ function writeReport(dir, raw, R) {
 
 // Loads every published page, post and custom post type (no login) and notes each upload file in the HTML and in
 // the site's own stylesheets. get = a function that reads a REST path with the stored credentials.
-async function crawlSite(get, info, max, say) {
+// opts.workers (default 4) pages at a time, opts.delayMs pause after each page: on a live site with visitors use
+// --workers 1 --delay-ms 2000 or more (the pages come from the page cache when it is warm, but each miss runs PHP).
+async function crawlSite(get, info, max, say, opts = {}) {
+  const nWorkers = opts.workers || 4; const pause = opts.delayMs || 0;
+  const rest = () => (pause ? new Promise(r => setTimeout(r, pause)) : Promise.resolve());
   const q = o => Object.entries(o).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
   const home = info.home.replace(/\/$/, ''); const host = new URL(home).host;
   const urls = new Set([home + '/']); const skipTypes = /^(attachment|nav_menu_item|wp_block|wp_template|wp_template_part|wp_navigation|wp_global_styles|wp_font_family|wp_font_face)$/;
@@ -280,8 +286,10 @@ async function crawlSite(get, info, max, say) {
   let i = 0; const work = async () => { while (i < list.length) { const url = list[i++];
     try { const html = await grab(url); note(html, url);
       for (const m of html.matchAll(/<link[^>]+href=["']([^"']+\.css[^"']*)["']/gi)) { let css; try { css = new URL(m[1].replace(/&#0?38;|&amp;/g, '&'), url); } catch (e) { continue; } if (css.host !== host || cssSeen.has(css.href)) continue; cssSeen.add(css.href); try { note(await grab(css.href), css.href); } catch (e) { /* a missing stylesheet is not our problem */ } }
-    } catch (e) { failed.push(url + ' ' + e.message); } } };
-  await Promise.all([work(), work(), work(), work()]);
+    } catch (e) { failed.push(url + ' ' + e.message); }
+    if (i % 250 === 0) say(`  ${i} / ${list.length}`);
+    await rest(); } };
+  await Promise.all(Array.from({ length: nWorkers }, work));
   return { pages: list.length - failed.length, failed, stylesheets: cssSeen.size, tokens };
 }
 
@@ -348,9 +356,12 @@ function main() {
   }
 
   if (cmd === 'crawl') {
-    if (!site) { console.error('usage: media-audit.js crawl <site> [--dir D] [--max-pages N]'); process.exit(2); }
+    if (!site) { console.error('usage: media-audit.js crawl <site> [--dir D] [--max-pages N] [--workers N] [--delay-ms N]'); process.exit(2); }
     const info = load('info'); if (!info) { console.error('run scan first'); process.exit(1); }
-    crawlSite(get, info, Number(flag('max-pages', 1500)), say).then(c => {
+    const workers = Math.max(1, Math.min(8, Number(flag('workers', 4)) || 4));
+    const delayMs = Math.max(0, Number(flag('delay-ms', 0)) || 0);
+    if (workers !== 4 || delayMs) say(`pace: ${workers} at a time, ${delayMs} ms pause after each page`);
+    crawlSite(get, info, Number(flag('max-pages', 1500)), say, { workers, delayMs }).then(c => {
       save('crawl', c);
       say(`crawl done: ${c.pages} pages, ${c.stylesheets} stylesheets, ${Object.keys(c.tokens).length} upload files seen` + (c.failed.length ? `, ${c.failed.length} pages failed` : ''));
     });
