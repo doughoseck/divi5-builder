@@ -6,7 +6,9 @@
  *   node media-quarantine.js plan    --dir D --batch B [--status UNUSED[,BACKGROUND]] [--csv list.csv] [--maybe-cleared ids.txt]
  *                                    [--orphan-folders 2017,2018] [--include-referenced] [--ignore-tables a,b]
  *   node media-quarantine.js move    <site> --dir D --batch B [--write]
- *   node media-quarantine.js verify  <site> --dir D            # loads every public page and asks for every upload file on it
+ *   node media-quarantine.js verify  <site> --dir D [--from-crawl] [--workers N] [--delay-ms N]
+ *                                                            # loads every public page and asks for every upload file on it
+ *                                                            # live site: --from-crawl (reuse the audit crawl) --workers 1 --delay-ms 200
  *   node media-quarantine.js restore <site> --dir D --batch B (--all | --needed | --ids 1,2 | --files-from f.txt) [--write]
  *   node media-quarantine.js status  <site>
  *
@@ -76,7 +78,10 @@ function buildPlan(R, sel) {
   const folders = (sel.orphanFolders || []).map(f => f.replace(/^\/+|\/+$/g, '')).filter(Boolean);
   for (const o of R.orphans) {
     const f = folders.find(x => o.rel.startsWith(x + '/')); if (!f) continue;
-    if (o.refs.length && !sel.includeReferenced) { held.push([o.rel, 'still referred to in ' + o.refs[0].where]); continue; }
+    // a mention in a file list or an index table (cls 'index': Bulk Media Register's list, a table named in
+    // --ignore-tables) is not a use; any other mention (live, revision, trash, old copy) still holds the file back
+    const refs = o.refs.filter(r => r.cls !== 'index');
+    if (refs.length && !sel.includeReferenced) { held.push([o.rel, 'still referred to in ' + refs[0].where]); continue; }
     files.set(o.rel, { bytes: o.bytes, why: 'orphan in ' + f });
   }
   const list = [...files].map(([rel, v]) => [rel, v.bytes, v.why]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
@@ -169,14 +174,25 @@ function main() {
     const info = load('info'); if (!info) { console.error('no scan in ' + rawDir); process.exit(1); }
     const get = p => JSON.parse(execFileSync('node', [WP, site, 'rest-get', p], { encoding: 'utf8', maxBuffer: 256e6, stdio: ['ignore', 'pipe', 'pipe'] }));
     const say = s => process.stderr.write(s + '\n');
+    // Pace (live sites with visitors): --workers N (default 6 file checks / 4 page loads at a time) and --delay-ms N
+    // (pause after each request). --from-crawl: take the list of files the pages use from the media-audit crawl in
+    // this --dir (raw/crawl.json) instead of loading every page again (fine while the pages have not changed).
+    const workersFlag = flag('workers', null); const nW = workersFlag === null ? null : Math.max(1, Math.min(8, Number(workersFlag) || 1));
+    const pause = Math.max(0, Number(flag('delay-ms', 0)) || 0); const rest = () => (pause ? new Promise(r => setTimeout(r, pause)) : Promise.resolve());
+    const fromCrawl = flag('from-crawl', false) === true;
     (async () => {
-      const c = await crawlSite(get, info, Number(flag('max-pages', 1500)), say);
+      let c;
+      if (fromCrawl) { c = load('crawl'); if (!c || !c.tokens) { console.error('--from-crawl: no raw/crawl.json in ' + dir + ' (run media-audit.js crawl first)'); process.exit(1); } say(`using the crawl in ${rawDir} (${c.pages} pages): no pages loaded`); }
+      else c = await crawlSite(get, info, Number(flag('max-pages', 1500)), say, { workers: nW || 4, delayMs: pause });
       const home = info.home.replace(/\/$/, ''); const tokens = Object.keys(c.tokens).filter(t => /\.[a-z0-9]{2,5}$/i.test(t));
+      if (nW || pause) say(`checking ${tokens.length} files, ${nW || 6} at a time, ${pause} ms pause after each`);
       const missing = []; let i = 0;
       const work = async () => { while (i < tokens.length) { const t = tokens[i++]; const url = `${home}/${info.uploadsBase}/${t.split('/').map(encodeURIComponent).join('/')}`;
         try { let r = await fetch(url, { method: 'HEAD', headers: { 'User-Agent': 'Mozilla/5.0 (media-audit)' } }); if (r.status === 405) r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (media-audit)' } }); if (r.status === 404 || r.status === 410) missing.push(t); }
-        catch (e) { missing.push(t); } } };
-      await Promise.all([work(), work(), work(), work(), work(), work()]);
+        catch (e) { missing.push(t); }
+        if (i % 2000 === 0) say(`  ${i} / ${tokens.length} files`);
+        await rest(); } };
+      await Promise.all(Array.from({ length: nW || 6 }, work));
       fs.mkdirSync(qDir, { recursive: true });
       const runs = fs.readdirSync(qDir).filter(f => /^verify-.*\.json$/.test(f)).sort(); const prev = runs.length ? JSON.parse(fs.readFileSync(path.join(qDir, runs[runs.length - 1]), 'utf8')) : null;
       const inQ = new Map(); for (const f of fs.readdirSync(qDir).filter(x => /\.plan\.json$/.test(x))) { const p = JSON.parse(fs.readFileSync(path.join(qDir, f), 'utf8')); p.files.forEach(x => inQ.set(x[0], p.batch)); }
