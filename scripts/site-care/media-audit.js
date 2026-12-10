@@ -46,6 +46,9 @@ const SKIP_TABLES = /(ewwwio_|^pmxi_|^pmxe_|wfknownfilelist|wffilemods|wfissues|
 // Post meta in which a page builder keeps an OLD copy of the page: a mention there is an old version, not a use.
 // _et_pb_divi_4_content is what Divi 5 keeps of a page's Divi 4 shortcodes after converting it.
 const BACKUP_META = /^(_et_pb_old_content|_et_pb_divi_4_content|_et_pb_ab_.*|_elementor_data_backup.*|_oembed_.*|_wp_old_.*)$/;
+// Meta keys (any meta table or options) that hold a LIST of files, not a use: Bulk Media Register keeps every file that
+// is not in the library in one user meta row (<prefix>bulkmediaregister_files).
+const FILE_LIST_META = /(^|_)bulkmediaregister_files$/;
 const MAX_ROWS = 200000;
 const CORE_TABLES = ['posts', 'postmeta', 'options', 'termmeta', 'usermeta', 'comments', 'commentmeta', 'terms', 'term_taxonomy', 'term_relationships', 'links', 'users'];
 
@@ -136,7 +139,9 @@ function analyse(raw, opts = {}) {
       const where = (wheres || [])[0] || source;
       // an old copy only if EVERY place of this hit is one: the plugin lists at most 3 places, so with more we cannot know
       const backup = cls0 === 'live' && (wheres || []).length > 0 && n <= wheres.length && wheres.every(x => { const w = x.split('|'); return w[0] === 'postmeta' && BACKUP_META.test(w[2] || ''); });
-      const cls = forceCls || (backup ? 'revision' : cls0);
+      // a file list only if EVERY known place of this hit is one (same 3-places limit as above)
+      const fileList = cls0 === 'live' && (wheres || []).length > 0 && n <= wheres.length && wheres.every(x => { const w = x.split('|'); return /meta$|^options$/.test(w[0]) && FILE_LIST_META.test(w[w[0] === 'options' ? 1 : 2] || ''); });
+      const cls = forceCls || (backup ? 'revision' : fileList ? 'index' : cls0);
       if (kind === 'p') addPath(String(token), cls, where, source);
       else if (kind === 'i') { const a = atts.get(Number(token)); if (a) a.ev.push({ how: 'id', strength, cls, where, source }); }
       else if (kind === 'g') (children.get(Number(token)) || []).forEach(id => atts.get(id).ev.push({ how: 'gallery of its parent post', strength: 's', cls, where, source }));

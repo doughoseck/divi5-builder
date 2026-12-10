@@ -101,6 +101,18 @@ check('15: only a revision refers to it -> BACKGROUND', st(15) === 'BACKGROUND',
 check('16: strong in a revision + weak in a live page -> MAYBE', st(16) === 'MAYBE', st(16));
 check('the 60 fillers, only in the index table -> BACKGROUND', attachments.filter(a => a.id >= 1000).every(a => st(a.id) === 'BACKGROUND'));
 
+// Bulk Media Register keeps the list of every file NOT in the library in one user meta row: a list, not a use
+const bmrFiles = files.concat([['2018/02/lonely.jpg', 500, 1600000000], ['2018/02/linked.pdf', 600, 1600000000]]);
+const bmrRefs = { ...refs, wp_usermeta: [
+  ['p', '2018/02/lonely.jpg', 's', 'live', 1, ['usermeta|2801|wp_bulkmediaregister_files']],
+  ['p', '2018/02/linked.pdf', 's', 'live', 2, ['usermeta|2801|wp_bulkmediaregister_files', 'posts|63|post|publish']],
+] };
+const Rb = analyse({ ...raw, files: bmrFiles, refs: bmrRefs });
+const orph = rel => Rb.orphans.find(o => o.rel === rel);
+check('an orphan only in Bulk Media Register\'s file list -> NOT referenced', orph('2018/02/lonely.jpg') && orph('2018/02/lonely.jpg').referenced === false, orph('2018/02/lonely.jpg'));
+check('... but one also in a live post stays referenced', orph('2018/02/linked.pdf') && orph('2018/02/linked.pdf').referenced === true, orph('2018/02/linked.pdf'));
+check('... and no library item changes status', Rb.attachments.every(a => a.status === st(a.id)));
+
 const R2 = analyse({ ...raw, refs: { wp_posts: refs.wp_posts, wp_postmeta: refs.wp_postmeta }, crawl: null });
 const st2 = id => R2.attachments.find(a => a.id === id).status;
 check('without the index table and the crawl: 5, 7 and the fillers are UNUSED', st2(5) === 'UNUSED' && st2(7) === 'UNUSED' && st2(1000) === 'UNUSED' && st2(9) === 'UNUSED', [st2(5), st2(7), st2(1000), st2(9)]);
@@ -149,6 +161,8 @@ P = buildPlan(R2, { status: ['UNUSED'], ids: [1], maybeCleared: [1] });
 check('the cleared list only frees MAYBE items: a USED item on both lists is still held', P.items === 0 && P.heldBack.some(h => /item 1 .*USED/.test(h.join(' '))), P.heldBack);
 check('... unless asked to include referenced files', names(buildPlan(R2, { status: [], orphanFolders: ['2019/'], includeReferenced: true })).join() === '2019/01/old.zip,2019/01/ref.pdf');
 check('folder 201 does not match 2019', buildPlan(R2, { status: [], orphanFolders: ['201'] }).files.length === 0);
+const Pb = buildPlan(Rb, { status: [], orphanFolders: ['2018'] });
+check('orphan folder: a file only in Bulk Media Register\'s list moves, one also in a live post is held back', names(Pb).join() === '2018/02/lonely.jpg' && Pb.heldBack.length === 1 && Pb.heldBack[0][0] === '2018/02/linked.pdf', [names(Pb), Pb.heldBack]);
 const twin = analyse({ info: raw.info, attachments: [att(1, 'x/a.jpg'), att(2, 'x/a.jpg'), att(3, 'x/m.jpg'), att(4, 'x/m.png')], files: [['x/a.jpg', 10, 1], ['x/m.jpg', 10, 1], ['x/m.png', 10, 1], ['x/m-9x9.gif', 5, 1]], refs: {}, crawl: { pages: 1, tokens: {} } });
 P = buildPlan(twin, { status: ['UNUSED'], ids: [1, 3] });
 check('a file that an item which stays also owns is held back; so is a copy that could belong to an item which stays', names(P).join() === 'x/m.jpg' && P.heldBack.length === 2 && /item 2/.test(P.heldBack[0][1]) && /item 4/.test(P.heldBack[1][1]), [names(P), P.heldBack]);

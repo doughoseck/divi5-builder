@@ -148,6 +148,18 @@ node scripts/site-care/media-quarantine.js restore <site> --dir D --batch unused
 node scripts/site-care/media-quarantine.js status  <site>
 ```
 
+- **A live site with visitors: pace every page load and file check.** The crawl and `verify` default to 4 pages / 6
+  files at a time with no pause. On a live site use `media-audit.js crawl ... --workers 1 --delay-ms 1000` (about
+  1.5-2 s per page, so ~2 h for 4,400 pages) and `media-quarantine.js verify ... --from-crawl --workers 1 --delay-ms 100`:
+  `--from-crawl` takes the files the pages use from the audit crawl in the same `--dir` instead of loading every page
+  again (fine while the pages have not changed), so both verifies are file checks only (~1 h for 18,000 files). State
+  the run time to the owner before starting; run in the background with a timestamped log. A verify that runs while
+  the server is busy (e.g. the owner running clean-up SQL) can report a few files "newly missing" that load fine a
+  minute later: re-check those before restoring anything.
+- **Bulk Media Register** (a plugin that adds FTP-uploaded files to the library) keeps the list of every file NOT in
+  the library in one user meta row (`<prefix>bulkmediaregister_files`). The audit treats a mention there as a file
+  list, not a use, when it is the only place that mentions the file; before this, nearly every orphan file looked
+  "referenced" and `plan` held them all back. Any other mention still counts.
 - **One batch per decision** (the old folders; the unused library items; later the BACKGROUND ones), so each can be
   restored or deleted on its own.
 - `plan` never takes a USED or MAYBE item. It holds back a file that an item which stays also owns, a copy that could
