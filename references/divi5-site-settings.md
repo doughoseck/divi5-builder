@@ -131,6 +131,13 @@ by four templates. The colours and heights below are example values.
   nothing; a write WordPress changed on its way is put back. 15 deliberate mutations of `inc/divi-options.php` are
   each caught (2026-12-16).
 - `php scripts/permissions-test.php`: the seven routes refuse a contributor and an editor (no `edit_theme_options`).
+- **Live, 2026-12-16, plugin 2.6.0 on a Divi 5 site with WP Fastest Cache:** `all` passed (dry run, seven refusals,
+  four settings written in Divi's forms and seen on the front end, the default template's header hidden and seen hidden,
+  restore / redo / restore), and the site's 236 settings and the template compared identical to a snapshot taken before
+  the run. Two lessons: (1) right after a write the cache plugin appended `<!-- DONOTCACHEPAGE is defined as TRUE -->`
+  to the REST answer, which broke JSON parsing in wp.js; wp.js now ignores HTML comments around a JSON answer
+  (`parseBody`), for every command. (2) The first page load after a restore can still show the old settings; the live
+  test reloads up to three times before it judges the front end.
 - `node scripts/divi-options-live-test.js <site> options|template|all [--template <id>] --confirm go`: on a dev or
   staging site, changes four settings of four kinds and one template's header, checks Divi's stored forms and the
   front end, and puts everything back (it ends by proving the hashes are the originals). Without `--confirm go` it

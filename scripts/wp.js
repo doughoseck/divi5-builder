@@ -157,14 +157,23 @@ function request(method, urlStr, headers, body) {
   });
 }
 
+// The JSON of a REST answer, or null. A page cache plugin can append an HTML comment to EVERY answer, the REST API's
+// too (WP Fastest Cache: "<!-- DONOTCACHEPAGE is defined as TRUE -->", seen 2026-12-16 right after Divi's static CSS
+// was cleared), which made the answer unreadable here. Comments before or after the JSON are ignored; nothing else is.
+function parseBody(text) {
+  try { return JSON.parse(text); } catch (e) { /* try without cache-plugin comments */ }
+  const t = String(text).replace(/^(\s*<!--[\s\S]*?-->)+/, '').replace(/(<!--[\s\S]*?-->\s*)+$/, '');
+  if (t === text) return null;
+  try { return JSON.parse(t); } catch (e) { return null; }
+}
+
 async function jreq(method, url, c, payload) {
   const headers = { Authorization: authHeader(c) };
   let body = null;
   if (payload) { body = Buffer.from(JSON.stringify(payload)); headers['Content-Type'] = 'application/json'; headers['Content-Length'] = body.length; }
   const r = await request(method, url, headers, body);
   const text = r.body.toString('utf8');
-  let json = null;
-  try { json = JSON.parse(text); } catch (e) { /* leave null */ }
+  const json = parseBody(text);
   if (r.status >= 400) die(`HTTP ${r.status} ${method} ${url.replace(c.url, '')}\n${text.slice(0, 500)}${errJson(json)}`);
   return json !== null ? json : text;
 }
@@ -176,7 +185,7 @@ async function dsWrite(url, c, payload) {
   const body = Buffer.from(JSON.stringify(payload));
   const r = await request('POST', url, { Authorization: authHeader(c), 'Content-Type': 'application/json', 'Content-Length': body.length }, body);
   const text = r.body.toString('utf8');
-  let json = null; try { json = JSON.parse(text); } catch (e) { /* leave null */ }
+  const json = parseBody(text);
   if (r.status < 400) return json !== null ? json : text;
   const d = (json && json.data) || {};
   if (json && json.code === 'variable_in_use') {
@@ -199,7 +208,7 @@ async function optWrite(url, c, payload, what) {
   const body = Buffer.from(JSON.stringify(payload));
   const r = await request('POST', url, { Authorization: authHeader(c), 'Content-Type': 'application/json', 'Content-Length': body.length }, body);
   const text = r.body.toString('utf8');
-  let json = null; try { json = JSON.parse(text); } catch (e) { /* leave null */ }
+  const json = parseBody(text);
   if (r.status < 400) return json !== null ? json : text;
   const d = (json && json.data) || {};
   if (r.status === 404 && json && json.code === 'rest_no_route') die(`HTTP 404: this site's divi5-builder plugin has no such route. ${what} need plugin 2.6.0 or later (wp.js <site> plugin-version).`);
@@ -824,7 +833,7 @@ function checkFlags(cmd, f) {
       if (!['update', 'clear-caches', 'refresh'].includes(act)) die('updates needs update (with --data-file <json>), clear-caches or refresh');
       const body = Buffer.from(f['data-file'] ? fs.readFileSync(f['data-file'], 'utf8') : '{}');
       const r = await request('POST', `${c.url.replace(/\/$/, '')}/wp-json/wp-site-updates/v1/${act}`, { Authorization: authHeader(c), 'Content-Type': 'application/json', 'Content-Length': body.length }, body);
-      const text = r.body.toString('utf8'); let j; try { j = JSON.parse(text); } catch (e) { j = { code: 'not_json', message: text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 300) }; }
+      const text = r.body.toString('utf8'); let j; j = parseBody(text); if (j === null) { j = { code: 'not_json', message: text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 300) }; }
       console.log(JSON.stringify(Object.assign({ http: r.status }, j)));
       break;
     }
@@ -971,7 +980,7 @@ function checkFlags(cmd, f) {
       area('body', f['body-layout'], f['body-enabled']);
       area('footer', f['footer-layout'], f['footer-enabled']);
       if (f.enabled !== undefined) { if (!/^(on|off)$/.test(String(f.enabled))) die('--enabled needs on or off'); body.enabled = f.enabled === 'on'; }
-      if (!id || !body.expect_hash || Object.keys(body).length <= 4) die('usage: tb-template-set <id> --expect-hash <hash from tb-template-get> [--header-layout N] [--header-enabled on|off] [--body-layout N] [--body-enabled on|off] [--footer-layout N] [--footer-enabled on|off] [--enabled on|off] [--dry-run]');
+      if (!id || !body.expect_hash || !['header', 'body', 'footer', 'enabled'].some((k) => k in body)) die('usage: tb-template-set <id> --expect-hash <hash from tb-template-get> [--header-layout N] [--header-enabled on|off] [--body-layout N] [--body-enabled on|off] [--footer-layout N] [--footer-enabled on|off] [--enabled on|off] [--dry-run]');
       const r = await optWrite(`${c.url.replace(/\/$/, '')}/wp-json/divi5-builder/v1/tb-template`, c, body, `Theme Builder template ${id}`);
       console.log(JSON.stringify(r, null, 1));
       break;

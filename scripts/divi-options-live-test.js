@@ -31,8 +31,9 @@ if (!site || !['options', 'template', 'all'].includes(what) || ((what !== 'optio
 }
 const WP = path.join(__dirname, 'wp.js');
 const run = (a) => { try { return { ok: true, code: 0, out: execFileSync('node', [WP, site, ...a], { encoding: 'utf8', maxBuffer: 64e6, stdio: ['ignore', 'pipe', 'pipe'] }) }; } catch (e) { return { ok: false, code: e.status, out: String(e.stderr || e.message) }; } };
-const J = (a) => { const r = run(a); if (!r.ok) return { __error: r.out.replace(/\s+/g, ' ').slice(0, 300), __code: r.code }; try { return JSON.parse(r.out); } catch (e) { return { __error: 'not json: ' + r.out.slice(0, 160) }; } };
+const J = (a) => { let r = run(a); if (!r.ok && /^(divi-options-get|tb-template-get|tb-list)$/.test(a[0])) r = run(a); if (!r.ok) return { __error: r.out.replace(/\s+/g, ' ').slice(0, 300), __code: r.code }; try { return JSON.parse(r.out); } catch (e) { return { __error: 'not json: ' + r.out.slice(0, 160) }; } };
 let failed = 0;
+const cleanups = []; // registered after each write that went through; run when a part stops early
 const check = (name, ok, detail) => { console.log((ok ? '  PASS  ' : '  FAIL  ') + name + (!ok && detail ? '\n          ' + String(detail).slice(0, 400) : '')); if (!ok) failed++; return ok; };
 const fetch = (url) => new Promise((resolve) => {
   https.get(url, { headers: { 'User-Agent': 'divi5-builder-live-test', 'Cache-Control': 'no-cache' } }, (res) => {
@@ -92,8 +93,10 @@ const tests = {
     }
 
     const w = J(['divi-options-set', ...set, '--expect-hash', h0]);
+    cleanups.push(() => { if (nowAll().hash !== h0) { console.log('  CLEANUP  putting the settings back: ' + JSON.stringify(J(['divi-options-restore', '--force'])).slice(0, 160)); } });
     if (!check('write: accepted, four changes, a new hash', w.ok && Object.keys(w.changed || {}).length === 4 && /^[0-9a-f]{32}$/.test(w.new_hash || '') && w.new_hash !== h0, w.__error || JSON.stringify(w).slice(0, 300))) return;
     const after = nowAll();
+    if (!check('read after the write answers', after.values, after.__error)) return;
     check('write: stored in Divi\'s own forms ("on"/"false", a boolean, the colour, a number)',
       after.values.divi_fixed_nav.value === (fixedOn ? 'false' : 'on') && after.values.show_search_icon.value === !searchOn &&
       after.values.primary_nav_bg.value === '#d5b123' && after.values.minimized_menu_height.value === 41, JSON.stringify({ f: after.values.divi_fixed_nav, s: after.values.show_search_icon, c: after.values.primary_nav_bg, m: after.values.minimized_menu_height }));
@@ -117,9 +120,14 @@ const tests = {
     const end = nowAll();
     check('restore once more', r3.ok, r3.__error);
     check('END STATE: every Divi setting and the hash are exactly what they were', same(end.values, before) && end.hash === h0, JSON.stringify(Object.keys(before).filter((k) => !same(before[k], end.values[k]))));
-    const fe2 = await frontEnd(base);
+    // The first page after a write can still be the old render (seen 2026-12-16 on a site with a page cache plugin, right
+    // after Divi's static CSS was cleared), so the front end gets up to three tries, 3 s apart.
+    let fe2, tries = 0;
+    do { if (tries) await new Promise((r) => setTimeout(r, 3000)); fe2 = await frontEnd(base); tries++; }
+    while (tries < 3 && (/#d5b123/i.test(fe2.all) || /\bet_fixed_nav\b/.test(fe2.body) !== fixedOn));
+    if (tries > 1) console.log(`  note  the front end needed ${tries} loads to show the restored settings`);
     check('END STATE: the test colour is gone from the front end', !/#d5b123/i.test(fe2.all));
-    check('END STATE: the fixed navigation is as it was', /\bet_fixed_nav\b/.test(fe2.body) === fixedOn);
+    check('END STATE: the fixed navigation is as it was', /\bet_fixed_nav\b/.test(fe2.body) === fixedOn, fe2.body.slice(0, 300));
   },
 
   async template(base) {
@@ -142,8 +150,10 @@ const tests = {
       check('refused: a footer layout as the header, nothing written', !bad.ok && /bad_layout/.test(bad.out) && J(['tb-template-get', tpl, '--json']).hash === h0, bad.out.slice(0, 200));
     }
     const w = J(['tb-template-set', tpl, ...a, '--expect-hash', h0]);
+    cleanups.push(() => { if (J(['tb-template-get', tpl, '--json']).hash !== h0) { console.log('  CLEANUP  putting the template back: ' + JSON.stringify(J(['tb-template-restore', tpl, '--force'])).slice(0, 160)); } });
     if (!check('write: accepted with a new hash', w.ok && w.new_hash && w.new_hash !== h0, w.__error || JSON.stringify(w).slice(0, 300))) return;
     const t1 = J(['tb-template-get', tpl, '--json']);
+    if (!check('read after the write answers', t1.areas, t1.__error)) return;
     check('write: the header is ' + (flip === 'on' ? 'shown' : 'hidden') + (toDefault ? ' and points at Divi\'s own header (layout 0)' : ''),
       t1.areas.header.enabled === (flip === 'on') && (!toDefault || t1.areas.header.layout_id === 0), JSON.stringify(t1.areas.header));
     check('write: body, footer and conditions untouched', JSON.stringify([t1.areas.body, t1.areas.footer, t1.use_on, t1.exclude_from]) === JSON.stringify([t0.areas.body, t0.areas.footer, t0.use_on, t0.exclude_from]));
@@ -174,7 +184,11 @@ const tests = {
   }
   const me = J(['whoami']);
   if (!me.ok) { console.error('whoami failed: ' + me.__error); process.exit(1); }
-  for (const p of parts) await tests[p](me.site);
+  for (const p of parts) {
+    try { await tests[p](me.site); } catch (e) { check(`${p}: no crash`, false, e.stack); }
+    // A part that stopped early (a failed check that returns, or a crash) must still leave the site as it was.
+    while (cleanups.length) { try { cleanups.pop()(); } catch (e) { check('cleanup ran', false, e.message); } }
+  }
   console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED (site left as it was)');
   process.exit(failed ? 1 : 0);
 })();
