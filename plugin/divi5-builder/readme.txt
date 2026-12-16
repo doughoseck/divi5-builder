@@ -3,7 +3,7 @@ Contributors: doughoseck
 Tags: divi, rest api
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 2.5.1
+Stable tag: 2.6.0
 License: MIT
 
 Build and edit Divi 5 pages over the REST API, plus optional media audit, media clean-up and updates, each behind a switch that is off by default.
@@ -28,6 +28,11 @@ Use at your own risk. With the AI abilities switched on, this plugin lets connec
 From then on, a plugin installed the first way gets its updates in Dashboard > Updates, from GitHub Releases. A must-use copy is updated by replacing the folder.
 
 == Changelog ==
+
+= 2.6.0 =
+* Divi's site-wide settings over the REST API. Divi Theme Options and Customizer values (logo, fixed navigation, header style and colours, menu heights, fonts, accent colour and the rest) can be read and set a few at a time by an editor with "edit theme options". Only settings Divi itself defines are reachable; API keys, passwords, the Custom CSS field and the Integration code fields are not. Each value is checked the way Divi checks it and refused when Divi would store something else. A write needs the fingerprint of the settings it was based on, keeps the previous values, and can be undone.
+* Theme Builder templates: show or hide a template's header, body or footer (the eye icon), point it at another layout, or back to Divi's own header and footer. Same fingerprint check, previous state kept, undoable.
+* Nothing changes on the site until these are used; updating from 2.5.1 asks nothing again.
 
 = 2.5.1 =
 * Divi canvases (popups and off-canvas areas) are always reachable over the REST API again. Divi 5.20 stopped listing its canvas post type there (5.19 still did), so creating or editing a popup canvas over the API found no route. The plugin now switches the API route back on for that one post type, with WordPress's normal post permissions. Nothing else changes; updating from 2.5.0 asks nothing again.

@@ -40,6 +40,18 @@
  *   node wp.js <site> tb-set <id> --content-file F --expect-hash H [--dry-run] [--mark-divi5]
  *                                                  # SITE-WIDE write; refuses if the layout changed since tb-get
  *   node wp.js <site> tb-restore <id>              # put back what the last tb-set replaced
+ *   --- Theme Builder templates (plugin >= 2.6.0): header/body/footer of one template. SITE-WIDE, get a nod first ---
+ *   node wp.js <site> tb-template-get <id> [--json]   # which layout each area uses, shown or hidden, and the hash
+ *   node wp.js <site> tb-template-set <id> --expect-hash H [--header-layout N] [--header-enabled on|off]
+ *            [--body-layout N] [--body-enabled on|off] [--footer-layout N] [--footer-enabled on|off] [--enabled on|off] [--dry-run]
+ *                                                  # layout 0 = Divi's own header/footer; enabled off = nothing shown
+ *   node wp.js <site> tb-template-restore <id> [--force] [--dry-run]   # put back what the last tb-template-set replaced
+ *   --- Divi Theme Options + Customizer (plugin >= 2.6.0). SITE-WIDE: get a nod first ---
+ *   node wp.js <site> divi-options-get [--keys a,b] [--schema] [--json]   # values + the hash a write needs
+ *   node wp.js <site> divi-options-set --set key=value [--set ...] [--file values.json] --expect-hash H [--dry-run]
+ *                                                  # exit 3 = STALE (saved in wp-admin since): stop and ask
+ *   node wp.js <site> divi-options-backups         # what each write changed
+ *   node wp.js <site> divi-options-restore [--index N] [--force] [--dry-run]   # put one write's keys back
  *   --- Site-wide Custom CSS (needs divi5-builder-rest.php >= 1.7) ---
  *   node wp.js <site> css-get [--raw]              # Divi Theme Options -> Custom CSS, as JSON or raw text
  *   node wp.js <site> css-set --file style.css [--append]
@@ -178,6 +190,32 @@ async function dsWrite(url, c, payload) {
   if (json && json.code === 'bad_references') {
     die(`HTTP ${r.status} bad_references: nothing was written.\n${(d.references || []).map((x) => `  ${x.id}: ${x.problem}: ${x.message}`).join('\n')}`);
   }
+  die(`HTTP ${r.status} POST ${url.replace(c.url, '')}\n${text.slice(0, 500)}${errJson(json)}`);
+}
+
+// A Divi settings write (divi-options-*, tb-template-*, plugin >= 2.6.0) whose refusals are explained. 409 stale = the
+// settings or the template were saved since the read: exit 3, STOP and ask, as for a page. Nothing is written on any refusal.
+async function optWrite(url, c, payload, what) {
+  const body = Buffer.from(JSON.stringify(payload));
+  const r = await request('POST', url, { Authorization: authHeader(c), 'Content-Type': 'application/json', 'Content-Length': body.length }, body);
+  const text = r.body.toString('utf8');
+  let json = null; try { json = JSON.parse(text); } catch (e) { /* leave null */ }
+  if (r.status < 400) return json !== null ? json : text;
+  const d = (json && json.data) || {};
+  if (r.status === 404 && json && json.code === 'rest_no_route') die(`HTTP 404: this site's divi5-builder plugin has no such route. ${what} need plugin 2.6.0 or later (wp.js <site> plugin-version).`);
+  if (json && json.code === 'stale') {
+    process.stderr.write(`STALE: ${what} changed since you read them (current hash ${d.current_hash || '?'}).\n` +
+      `Nothing was written. STOP and ask the user: someone may be working in Theme Options, the Customizer or the Theme\n` +
+      `Builder right now, and their next save there writes over yours. When they confirm they are done, read again and\n` +
+      `redo the change on top of theirs, once.\n`);
+    process.exit(STALE_EXIT);
+  }
+  if (json && json.code === 'changed_since') die(`HTTP 409 changed_since: ${json.message}\nNothing was written. Ask the user before restoring with --force: it would also undo their later change.`);
+  if (json && json.code === 'unknown_key') {
+    const hint = Object.entries(d.hint || {}).map(([k, v]) => `  ${k}: ${v.length ? 'maybe ' + v.join(', ') : 'no similar key'}`).join('\n');
+    die(`HTTP 400 unknown_key: ${json.message}. Nothing was written.\n${hint}\n(divi-options-get --schema lists every key with its label in wp-admin)`);
+  }
+  if (json && json.code === 'invalid_value') die(`HTTP 400 invalid_value: ${json.message}`);
   die(`HTTP ${r.status} POST ${url.replace(c.url, '')}\n${text.slice(0, 500)}${errJson(json)}`);
 }
 
@@ -848,6 +886,100 @@ function checkFlags(cmd, f) {
       // Put back the content that the last tb-set replaced (the swap is itself undoable).
       const id = f._[0]; if (!id) die('tb-restore needs <id>');
       const r = await jreq('POST', `${c.url.replace(/\/$/, '')}/wp-json/divi5-builder/v1/tb-layout-restore`, c, { id: Number(id) });
+      console.log(JSON.stringify(r, null, 1));
+      break;
+    }
+    // ---- Divi Theme Options + Customizer (plugin >= 2.6.0). SITE-WIDE: get a nod from the user before every write. ----
+    case 'divi-options-get': {
+      // Every Divi Theme Options / Customizer setting the plugin may read (or --keys a,b), with the hash a write needs.
+      // --schema adds each key's control type, Divi's default, its choices and its label in wp-admin. --json = raw.
+      const q = [];
+      if (typeof f.keys === 'string') q.push('keys=' + encodeURIComponent(f.keys));
+      if (f.schema) q.push('schema=1');
+      const r = await jreq('GET', `${c.url.replace(/\/$/, '')}/wp-json/divi5-builder/v1/divi-options${q.length ? '?' + q.join('&') : ''}`, c);
+      if (f.json || f.schema) { console.log(JSON.stringify(r, null, 1)); break; }
+      console.log(`hash ${r.hash}   (keys from ${r.keys_from}; ${r.count} listed, ${r.not_in_list} other entries in et_divi not readable here)`);
+      for (const [k, v] of Object.entries(r.values || {})) {
+        console.log(`  ${k} = ${v.set ? JSON.stringify(v.value) : '(not set' + (v.default !== undefined ? ', Divi default ' + JSON.stringify(v.default) : '') + ')'}`);
+      }
+      if (r.unknown) console.log(`UNKNOWN (not read): ${r.unknown.map((u) => `${u}${(r.hint[u] || []).length ? ' -> maybe ' + r.hint[u].join(', ') : ''}`).join('; ')}`);
+      break;
+    }
+    case 'divi-options-set': {
+      // --set key=value (repeat it, up to 25 keys) and/or --file values.json ({ "key": value }, for true/false, numbers and
+      // lists). Values are checked the way Divi checks them; one refused value = nothing written. --dry-run = changes only.
+      const set = {};
+      if (typeof f.file === 'string') {
+        let j; try { j = JSON.parse(fs.readFileSync(f.file, 'utf8')); } catch (e) { die('cannot read ' + f.file + ': ' + e.message); }
+        if (!j || typeof j !== 'object' || Array.isArray(j)) die('--file must hold a JSON object { "key": value }');
+        Object.assign(set, j);
+      }
+      // flags() keeps only the last --set, so every --set is read from the command line itself.
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] !== '--set') continue;
+        const kv = rest[i + 1];
+        if (typeof kv !== 'string' || kv.startsWith('--') || !/^[a-z0-9_]+=/.test(kv)) die('--set needs key=value, e.g. --set divi_fixed_nav=on');
+        set[kv.slice(0, kv.indexOf('='))] = kv.slice(kv.indexOf('=') + 1);
+      }
+      if (f.set === true) die('--set needs key=value');
+      if (!Object.keys(set).length || typeof f['expect-hash'] !== 'string') die('usage: divi-options-set --set key=value [--set ...] [--file values.json] --expect-hash <hash from divi-options-get> [--dry-run]');
+      const r = await optWrite(`${c.url.replace(/\/$/, '')}/wp-json/divi5-builder/v1/divi-options`, c,
+        { set, expect_hash: String(f['expect-hash']), dry_run: !!f['dry-run'] }, 'Divi Theme Options / Customizer settings');
+      console.log(JSON.stringify(r, null, 1));
+      break;
+    }
+    case 'divi-options-backups': {
+      const r = await jreq('GET', `${c.url.replace(/\/$/, '')}/wp-json/divi5-builder/v1/divi-options/backups`, c);
+      if (f.json) { console.log(JSON.stringify(r, null, 1)); break; }
+      for (const b of r.backups || []) console.log(`${b.index} | ${b.time} | user ${b.user} | ${b.keys.join(', ')}${b.firstOfDay ? ' | first write of that day' : ''}`);
+      if (!(r.backups || []).length) console.log('no backups yet');
+      break;
+    }
+    case 'divi-options-restore': {
+      // Puts the keys of one write (default: the last, index 0) back as they were before it. Refused (409) when one of
+      // them was changed again since; --force restores anyway. The values replaced become backup 0 (undo = restore 0).
+      const index = f.index === undefined ? 0 : parseInt(f.index, 10);
+      if (!Number.isInteger(index) || index < 0) die('divi-options-restore [--index N] [--force] [--dry-run]   (see divi-options-backups)');
+      const r = await optWrite(`${c.url.replace(/\/$/, '')}/wp-json/divi5-builder/v1/divi-options/restore`, c,
+        { index, force: !!f.force, dry_run: !!f['dry-run'] }, 'Divi Theme Options / Customizer settings');
+      console.log(JSON.stringify(r, null, 1));
+      break;
+    }
+    // ---- Theme Builder templates (plugin >= 2.6.0): which header/body/footer a template uses, and whether it shows ----
+    case 'tb-template-get': {
+      const id = f._[0]; if (!id) die('tb-template-get needs <template id>   (tb-list shows them)');
+      const r = await jreq('GET', `${c.url.replace(/\/$/, '')}/wp-json/divi5-builder/v1/tb-template?id=${Number(id)}`, c);
+      if (f.json) { console.log(JSON.stringify(r, null, 1)); break; }
+      console.log(`${r.id} | ${r.title} | ${r.status} | ${r.default ? 'DEFAULT | ' : ''}${r.enabled ? 'enabled' : 'DISABLED'} | use on: ${r.use_on.join(' + ') || '-'}${r.exclude_from.length ? ' | not on: ' + r.exclude_from.join(' + ') : ''}`);
+      for (const [a, v] of Object.entries(r.areas)) console.log(`  ${a}: layout ${v.layout_id}${v.layout_title ? ' "' + v.layout_title + '"' : ''}${v.layout_status && v.layout_status !== 'publish' ? ' [' + v.layout_status + ']' : ''} | ${v.enabled ? 'shown' : 'HIDDEN'} -> shows ${v.shows}`);
+      console.log(`hash ${r.hash}${r.has_backup ? ' | a previous state is kept (tb-template-restore)' : ''}${r.in_live_theme_builder === false ? ' | NOT in the live Theme Builder' : ''}${r.theme_builder_has_unsaved_draft ? ' | WARNING: the Theme Builder has unsaved changes (someone may have it open)' : ''}`);
+      break;
+    }
+    case 'tb-template-set': {
+      // --header-layout N (0 = Divi's own header from Theme Options), --header-enabled on|off (off = no header at all),
+      // the same for body and footer, --enabled on|off for the whole template. Only what is given changes.
+      const id = f._[0];
+      const body = { id: Number(id), expect_hash: typeof f['expect-hash'] === 'string' ? f['expect-hash'] : '', dry_run: !!f['dry-run'] };
+      const area = (name, layout, enabled) => {
+        if (layout === undefined && enabled === undefined) return;
+        const a = {};
+        if (layout !== undefined) { if (!/^\d+$/.test(String(layout))) die(`--${name}-layout needs a layout id, or 0 for Divi's own ${name}`); a.layout_id = Number(layout); }
+        if (enabled !== undefined) { if (!/^(on|off|true|false|1|0)$/.test(String(enabled))) die(`--${name}-enabled needs on or off`); a.enabled = /^(on|true|1)$/.test(String(enabled)); }
+        body[name] = a;
+      };
+      area('header', f['header-layout'], f['header-enabled']);
+      area('body', f['body-layout'], f['body-enabled']);
+      area('footer', f['footer-layout'], f['footer-enabled']);
+      if (f.enabled !== undefined) { if (!/^(on|off)$/.test(String(f.enabled))) die('--enabled needs on or off'); body.enabled = f.enabled === 'on'; }
+      if (!id || !body.expect_hash || Object.keys(body).length <= 4) die('usage: tb-template-set <id> --expect-hash <hash from tb-template-get> [--header-layout N] [--header-enabled on|off] [--body-layout N] [--body-enabled on|off] [--footer-layout N] [--footer-enabled on|off] [--enabled on|off] [--dry-run]');
+      const r = await optWrite(`${c.url.replace(/\/$/, '')}/wp-json/divi5-builder/v1/tb-template`, c, body, `Theme Builder template ${id}`);
+      console.log(JSON.stringify(r, null, 1));
+      break;
+    }
+    case 'tb-template-restore': {
+      const id = f._[0]; if (!id) die('tb-template-restore needs <template id> [--force] [--dry-run]');
+      const r = await optWrite(`${c.url.replace(/\/$/, '')}/wp-json/divi5-builder/v1/tb-template-restore`, c,
+        { id: Number(id), force: !!f.force, dry_run: !!f['dry-run'] }, `Theme Builder template ${id}`);
       console.log(JSON.stringify(r, null, 1));
       break;
     }

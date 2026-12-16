@@ -153,6 +153,18 @@ blocks, and it reads the save back and reverts automatically if the block tree c
 `node scripts/wp.js <site> plugin-version` tells you what a site is running; from 2.5.0
 a newer release arrives in Dashboard → Updates (a must-use copy: replace the folder).
 
+### Divi Theme Options, Customizer and Theme Builder templates (plugin 2.6.0+)
+
+Divi's own save routes for its site-wide settings want a cookie nonce, so an Application Password
+could not set the logo, the fixed navigation or a header colour. From 2.6.0 `wp.js divi-options-get |
+divi-options-set | divi-options-restore` read and write them a few keys at a time: only the keys Divi
+itself defines (generated from the theme by `scripts/gen-divi-options.js`; never API keys, passwords,
+Custom CSS or the Integration code fields), each value checked the way Divi checks it, the md5 of what
+you read required, the previous values kept for restore. `tb-template-get | tb-template-set |
+tb-template-restore` switch a Theme Builder template's header, body or footer on or off, or point it at
+another layout or back to Divi's own header and footer, with the same guards. All need
+`edit_theme_options`. See [references/divi5-site-settings.md](references/divi5-site-settings.md).
+
 ## Quickstart
 
 ```bash
@@ -373,12 +385,14 @@ node scripts/abilities-live-maint-test.js  # the live maintenance script (abilit
 node scripts/build-plugin-zips-test.js  # the zip build and the must-use loader next to it
 php  scripts/ds-write-test.php "<path to a Divi 5 theme folder>"   # the plugin's design-system writes, nested variables included: run it against a 5.18 AND a 5.15 copy
 node scripts/ds-live-test.js <site> all   # the same writes on a real site; puts every store back (plugin >= 2.0.1; the "nested" part needs Divi 5.18)
+php  scripts/divi-options-test.php ["<path to a Divi 5 theme folder>"]   # Theme Options / Customizer / Theme Builder template writes; with Divi's folder its real sanitizers decide and the generated key list is checked
+node scripts/divi-options-live-test.js <site> all --template <id> --confirm go   # the same on a real site (plugin >= 2.6.0): four settings and one template header changed, seen on the front end, put back
 ```
 
 ## Security
 
 - **Found a vulnerability? Report it privately** - see [SECURITY.md](SECURITY.md).
-  Run the latest plugin (**divi5-builder 2.5.0**; the old single-file 1.8.3 and newer already fixed a Contributor-level option read).
+  Run the latest plugin (**divi5-builder 2.6.0**; the old single-file 1.8.3 and newer already fixed a Contributor-level option read).
 - Use the lowest role that works: page building needs an **Editor** Application Password.
 - Never commit `~/.web-creds.txt` or any Application Password.
 - The plugin exposes existing Divi meta keys, the global colour palette and (1.5+)
