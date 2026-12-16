@@ -49,7 +49,8 @@ async function frontEnd(base) {
     const u = new URL(m[1].replace(/&amp;/g, '&'), base).href;
     const r = await fetch(u + (u.includes('?') ? '&' : '?') + bust); css += '\n' + r.body;
   }
-  return { status: home.status, html: home.body, all: home.body + css };
+  const bodyTag = (home.body.match(/<body[^>]*>/i) || [''])[0];
+  return { status: home.status, html: home.body, body: bodyTag, all: home.body + css };
 }
 
 const plan = {
@@ -100,8 +101,9 @@ const tests = {
     check('write: the hash it reported is the one GET reads', after.hash === w.new_hash);
     const fe = await frontEnd(base);
     check('front end: the page loads (200)', fe.status === 200, fe.status);
-    const tbHeader = /et-tb-has-header/.test(fe.html);
+    const tbHeader = /et-tb-has-header/.test(fe.body);
     if (tbHeader) console.log('  note  the home page uses a Theme Builder header: Divi\'s own header colours do not show there; looking for the CSS only');
+    check('front end: the fixed navigation follows divi_fixed_nav (body class et_fixed_nav)', /\bet_fixed_nav\b/.test(fe.body) === !fixedOn, fe.body.slice(0, 300));
     check('front end: the new header colour is in Divi\'s Customizer CSS', /#d5b123/i.test(fe.all), 'not found in the home page or its customizer/unified CSS (page cache? Divi static CSS?)');
     const bk = J(['divi-options-backups', '--json']);
     check('backups: the write is backup 0 with its four keys', bk.ok && bk.backups[0] && bk.backups[0].keys.length === 4, JSON.stringify(bk).slice(0, 200));
@@ -117,6 +119,7 @@ const tests = {
     check('END STATE: every Divi setting and the hash are exactly what they were', same(end.values, before) && end.hash === h0, JSON.stringify(Object.keys(before).filter((k) => !same(before[k], end.values[k]))));
     const fe2 = await frontEnd(base);
     check('END STATE: the test colour is gone from the front end', !/#d5b123/i.test(fe2.all));
+    check('END STATE: the fixed navigation is as it was', /\bet_fixed_nav\b/.test(fe2.body) === fixedOn);
   },
 
   async template(base) {
@@ -146,7 +149,7 @@ const tests = {
     check('write: body, footer and conditions untouched', JSON.stringify([t1.areas.body, t1.areas.footer, t1.use_on, t1.exclude_from]) === JSON.stringify([t0.areas.body, t0.areas.footer, t0.use_on, t0.exclude_from]));
     if (t0.default) {
       const fe = await frontEnd(base);
-      const hasTb = /et-tb-has-header/.test(fe.html), disabled = /et-tb-header-disabled/.test(fe.html);
+      const hasTb = /et-tb-has-header/.test(fe.body), disabled = /et-tb-header-disabled/.test(fe.body);
       // header hidden -> body class et-tb-header-disabled; Divi's own header (layout 0, shown) -> no TB header class at all.
       const ok = flip === 'off' ? disabled : (toDefault ? !hasTb : true);
       check('front end (default template): the home page follows the change', fe.status === 200 && ok, `status ${fe.status}, et-tb-has-header ${hasTb}, et-tb-header-disabled ${disabled}`);
