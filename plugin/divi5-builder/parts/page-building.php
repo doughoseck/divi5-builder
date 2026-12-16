@@ -1622,6 +1622,76 @@ function d5b_routes_page_building(): void {
 			return d5b_ds_restore( (string) ( $in['store'] ?? '' ), (int) ( $in['index'] ?? 0 ) );
 		},
 	) );
+
+	/*
+	 * ---- Divi Theme Options + Customizer, Theme Builder templates (2.6.0) --------------------------------------
+	 * Divi's own save routes for these want a cookie nonce. The logic, the allowlist and the guards are in
+	 * inc/divi-options.php; edit_theme_options is what Divi's Theme Options, Customizer and theme-options REST need.
+	 */
+	if ( function_exists( 'd5b_dopt_get' ) ) {
+		$opt_perm = function () { return current_user_can( 'edit_theme_options' ); };
+		// GET /divi-options[?keys=a,b][&schema=1]
+		// POST /divi-options { set: { key: value }, expect_hash, dry_run? }
+		register_rest_route( 'divi5-builder/v1', '/divi-options', array(
+			array(
+				'methods'             => 'GET',
+				'permission_callback' => $opt_perm,
+				'callback'            => function ( $req ) {
+					$keys = $req->get_param( 'keys' );
+					if ( is_string( $keys ) ) { $keys = array_filter( array_map( 'trim', explode( ',', $keys ) ) ); }
+					return d5b_dopt_get( is_array( $keys ) ? $keys : null, (bool) $req->get_param( 'schema' ) );
+				},
+			),
+			array(
+				'methods'             => 'POST',
+				'permission_callback' => $opt_perm,
+				'callback'            => function ( $req ) use ( $body, $dry ) {
+					$in = $body( $req );
+					return d5b_dopt_set( $in['set'] ?? null, (string) ( $in['expect_hash'] ?? '' ), $dry( $in ) );
+				},
+			),
+		) );
+		register_rest_route( 'divi5-builder/v1', '/divi-options/backups', array(
+			'methods'             => 'GET',
+			'permission_callback' => $opt_perm,
+			'callback'            => 'd5b_dopt_backups',
+		) );
+		// POST /divi-options/restore { index?: 0, force?, dry_run? }
+		register_rest_route( 'divi5-builder/v1', '/divi-options/restore', array(
+			'methods'             => 'POST',
+			'permission_callback' => $opt_perm,
+			'callback'            => function ( $req ) use ( $body, $dry ) {
+				$in = $body( $req );
+				return d5b_dopt_restore( (int) ( $in['index'] ?? 0 ), ! empty( $in['force'] ), $dry( $in ) );
+			},
+		) );
+
+		// GET /tb-template?id=  |  POST /tb-template { id, expect_hash, header?, body?, footer?, enabled?, dry_run? }
+		register_rest_route( 'divi5-builder/v1', '/tb-template', array(
+			array(
+				'methods'             => 'GET',
+				'permission_callback' => $tb_perm,
+				'callback'            => function ( $req ) { return d5b_tbt_get( (int) $req->get_param( 'id' ) ); },
+			),
+			array(
+				'methods'             => 'POST',
+				'permission_callback' => $tb_perm,
+				'callback'            => function ( $req ) use ( $body, $dry ) {
+					$in = $body( $req );
+					return d5b_tbt_set( (int) ( $in['id'] ?? 0 ), $in, $dry( $in ) );
+				},
+			),
+		) );
+		// POST /tb-template-restore { id, force?, dry_run? }
+		register_rest_route( 'divi5-builder/v1', '/tb-template-restore', array(
+			'methods'             => 'POST',
+			'permission_callback' => $tb_perm,
+			'callback'            => function ( $req ) use ( $body, $dry ) {
+				$in = $body( $req );
+				return d5b_tbt_restore( (int) ( $in['id'] ?? 0 ), ! empty( $in['force'] ), $dry( $in ) );
+			},
+		) );
+	}
 }
 
 }

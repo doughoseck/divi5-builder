@@ -68,6 +68,12 @@ $GLOBALS['wpdb'] = new T_Wpdb();
 
 $file = $argv[1] ?? __DIR__ . '/../plugin/divi5-builder/parts/page-building.php';
 define( 'D5B_VERSION', '2.0.0' );
+// 2.6.0: the Divi settings routes are registered by page-building.php when inc/divi-options.php is loaded (as the plugin does).
+if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
+if ( ! isset( $argv[1] ) ) {
+	require __DIR__ . '/../plugin/divi5-builder/inc/divi-options-keys.php';
+	require __DIR__ . '/../plugin/divi5-builder/inc/divi-options.php';
+}
 require $file;
 d5b_routes_page_building();
 echo 'plugin: ' . basename( $file ) . ' ' . ( defined( 'D5B_VERSION' ) ? D5B_VERSION : '?' ) . "\n";
@@ -107,6 +113,14 @@ $ROLES['site_admin_no_edit_css'] = array( 'id' => 4, 'caps' => array_values( arr
 $check( 'admin WITHOUT edit_css (multisite / DISALLOW_UNFILTERED_HTML) -> DENIED', ! $can( 'site_admin_no_edit_css', 'POST /custom-css', array( 'css' => 'x' ) ) );
 $check( 'administrator with edit_css -> allowed', $can( 'administrator', 'POST /custom-css', array( 'css' => 'x' ) ) );
 $check( 'editor -> DENIED', ! $can( 'editor', 'POST /custom-css', array( 'css' => 'x' ) ) );
+
+if ( ! isset( $argv[1] ) ) {
+	echo "Divi settings: Theme Options, Customizer, Theme Builder templates (2.6.0)\n";
+	foreach ( array( 'GET /divi-options', 'POST /divi-options', 'GET /divi-options/backups', 'POST /divi-options/restore', 'GET /tb-template', 'POST /tb-template', 'POST /tb-template-restore' ) as $rt ) {
+		$check( "$rt: contributor and editor DENIED (no edit_theme_options), administrator allowed",
+			! $can( 'contributor', $rt, array( 'id' => 10 ) ) && ! $can( 'editor', $rt, array( 'id' => 10 ) ) && $can( 'administrator', $rt, array( 'id' => 10 ) ) );
+	}
+}
 
 echo "unchanged admin-only routes\n";
 foreach ( array( 'GET /option', 'POST /option', 'GET /global-colors', 'POST /global-colors' ) as $rt ) {

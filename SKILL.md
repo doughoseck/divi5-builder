@@ -721,9 +721,13 @@ Always finish by loading a front-end page that uses the layout and checking it
 rendered (`rendered <page_id>`, or the browser). Layout content is the same block
 markup as a page, so `divi.js` output and `dump-blocks`-style reading both apply.
 
-Scope: editing EXISTING layouts only. Creating templates, or changing which pages a
-template applies to, means writing `et_template` meta and the master
-`et_theme_builder` post's template list. That is not implemented.
+**Templates (plugin >= 2.6.0):** `tb-template-get <id>` / `tb-template-set <id> --expect-hash H
+[--header-layout N] [--header-enabled on|off] (same for body, footer) [--enabled on|off]` /
+`tb-template-restore <id>` switch a template's header, body or footer on or off (the eye icon) or
+point it at another layout. **Layout 0 = Divi's own header/footer** (from Theme Options and the
+Customizer); **enabled off = nothing at all** in that area. Same guards as `tb-set` (stale = exit 3,
+STOP and ask; previous state kept; undoable). Details: `references/divi5-site-settings.md`.
+Still not implemented: creating or deleting templates, and changing which pages a template applies to.
 
 Why the plugin calls `wp_slash()` before saving, in case you ever touch that code:
 WordPress unslashes post content and post meta on save, and Divi 5 block JSON is
@@ -759,6 +763,25 @@ no cache to clear here, unlike a page/Theme-Builder write).
 element/form/page you're styling (an id like `#gform_wrapper_9`), not bare tag
 selectors that would leak onto the rest of the site.
 
+## Divi Theme Options and Customizer (plugin >= 2.6.0; read `references/divi5-site-settings.md`)
+
+Logo, fixed navigation, header style and colours, menu heights, fonts, accent colour: every Theme Options and Customizer
+setting Divi defines (236 keys, generated from Divi's source; never API keys, passwords, Custom CSS or the Integration
+code fields) is readable and writable a few at a time, instead of a list of clicks for the user.
+
+```bash
+node scripts/wp.js <site> divi-options-get [--keys a,b] [--schema]      # values, labels (--schema) and the hash
+node scripts/wp.js <site> divi-options-set --set divi_fixed_nav=on --set minimized_menu_height=50 --expect-hash <hash> [--dry-run]
+node scripts/wp.js <site> divi-options-restore [--index N]                # undo a write (divi-options-backups lists them)
+```
+
+- **Site-wide: get a nod from the user before every write.** Find a key by its wp-admin label with `--schema`.
+- Values are checked as Divi checks them; a value Divi would store differently is refused with the reason, and one
+  refusal writes nothing. On/off, numbers and colours are converted to Divi's own forms (see the reference).
+- Exit 3 STALE = saved in Theme Options or the Customizer since your read: STOP and ask, as for a page.
+- A write clears Divi's static CSS; a page cache still needs clearing. `node scripts/divi-options-live-test.js` proves it
+  on a dev site and restores everything.
+
 ## Background video and other field notes
 
 - **Background video**: one file per breakpoint, plays on phones, always centre-cropped; and a header dropdown that
@@ -766,7 +789,8 @@ selectors that would leak onto the rest of the site.
 - **Page cache**: writes need a cache clear afterwards. What helped and what did not:
   `references/site-care/wp-page-cache-notes.md`. Site search: `references/site-care/wp-site-search.md`.
 - **Tool limits**: `upload-media` can be refused (HTTP 413) for files of a few MB, and Theme Builder templates cannot
-  be created, only their layouts edited. In both cases the user does that one step in wp-admin.
+  be created (their layouts can be edited and, from plugin 2.6.0, a template's areas switched or repointed). In both
+  cases the user does that one step in wp-admin.
 - **A post grid with a popup per post, and a single-post template built from custom fields** (third-party Divi
   FilterGrid; Video, Icon and Slider modules fed by ACF fields, each part hidden when its field is empty; an X icon;
   big button presets with an always-visible icon): the last sections of `references/divi5-modules-verified.md`.
