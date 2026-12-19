@@ -522,6 +522,19 @@ The compiler emits these module `type`s (all verified from live builds; keys in
 - **Third-party:** `filtergrid` (Divi Plugins `dp-dfg/filtergrid` — needs their plugin;
   requires that commercial plugin). Query-driven CPT grid with built-in content/video
   popups + skins; verified props + a raw `settings:{}` passthrough for any option.
+- **A filterable / searchable post grid: try Divi's NATIVE `divi/post-filter` FIRST (rule 9), FilterGrid second.**
+  Divi 5 has had a Post Filter module since at least 5.13 (`catalog.js show divi/post-filter`): it targets a Loop
+  Builder group/column on the same page (`module.advanced.targetLoop`) and holds `divi/post-filter-item` children:
+  Search (title and content), taxonomy filters as checkbox / radio / select (one item per taxonomy, so separate
+  groups per taxonomy are native), a custom-field filter (e.g. a Number meta key with "less than or equal"), and
+  Apply + Reset buttons. `module.advanced.filters` holds `applyMode` (default `submit`) and `relation` (`and`).
+  Worked example: Elegant Themes, "Build A Filterable Recipe Directory With Divi 5 And ACF" (2026-12-18): Loop
+  on a card Group, Post Filter in a sidebar, meal-type checkboxes, diet radios, prep-time number field. NOT yet
+  built or dumped by this skill: build one in the Visual Builder on a scratch page and `dump-blocks` it before
+  compiling one. Learnt the hard way: a recipe site was built with FilterGrid before this was known, and had to
+  put two tag groups into one filter row, a compromise Post Filter may not need. Reach for FilterGrid only for
+  what Post Filter cannot do (instant filter buttons without Apply, built-in popups, an archive-page query), and
+  say why.
 
 **Data-driven (Loop Builder + dynamic content):**
 - Put `loop:{ postTypes:["belt"], orderBy, order, postPerPage }` on a **column** or a
