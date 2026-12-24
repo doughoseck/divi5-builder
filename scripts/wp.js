@@ -32,6 +32,12 @@
  *   node wp.js <site> create-canvas --title T --content-file F
  *   node wp.js <site> update-canvas <id> --content-file F (--expect-hash H | --force) [--title T]
  *   node wp.js <site> link-canvas <canvas_id> <parent_id>   # parent = page, or a Theme Builder layout
+ *   --- Read a Divi document without downloading it (plugin >= 2.7.0; read-only; pages, posts, TB layouts, canvases, Library) ---
+ *   node wp.js <site> tree <id> [--json]           # every block: address, label, #id, .classes, links, targets, hidden, presets + hash
+ *   node wp.js <site> block-get <id> --at A        # one block's settings (A = 3.2.1.4, label:Name or #css-id)
+ *   node wp.js <site> interactions <id>            # who opens what: triggers, targets resolved to this doc/canvases, missing, untargeted
+ *   node wp.js <site> find [--q TEXT] [--block divi/button,...] [--id N] [--types page,et_body_layout] [--after ID] [--json]
+ *                                                  # blocks whose type/settings match, one doc or site-wide (50 docs a call; --after = next_after)
  *   --- Theme Builder (needs divi5-builder-rest.php >= 1.5; see SKILL.md) ---
  *   node wp.js <site> plugin-version               # which divi5-builder plugin version is installed
  *   node wp.js <site> status                       # the plugin's status route: version, which switches are on (read-only)
@@ -277,6 +283,32 @@ function flags(argv) {
     } else out._.push(argv[i]);
   }
   return out;
+}
+
+// Plugin >= 2.7.0: GET divi5-builder/v1/divi-read/<route>. params: id (tree, block, interactions; one document), at (block),
+// q / block / id / types / after (find). raw = print the JSON answer; else a readable listing (tree, find).
+async function diviRead(c, route, params, raw) {
+  const q = new URLSearchParams();
+  if (route !== 'find') { if (!params.id || !/^\d+$/.test(String(params.id))) die(`${route === 'block' ? 'block-get' : route} needs <id>`); }
+  for (const [k, v] of Object.entries(params)) if (v != null && v !== true && v !== '') q.set(k, String(v));
+  const r = await jreq('GET', `${c.url.replace(/\/$/, '')}/wp-json/divi5-builder/v1/divi-read/${route}?${q.toString()}`, c);
+  if (raw) { console.log(JSON.stringify(r, null, 2)); return; }
+  if (route === 'tree') {
+    console.log(`#${r.post_id} ${r.type} ${r.status} "${r.title}"  hash ${r.hash}  ${r.count} blocks${r.truncated ? ` (first ${r.limit} shown)` : ''}`);
+    for (const n of r.nodes || []) {
+      const bits = [n.label && `"${n.label}"`, n.cssId && `#${n.cssId}`, n.cssClass && `.${n.cssClass.replace(/ /g, '.')}`, n.links && `-> ${n.links.join(' ')}`,
+        n.interactionTarget && `target:${n.interactionTarget}`, n.interactions && `${n.interactions} interaction(s)`, n.hiddenOn && `hidden:${n.hiddenOn.join(',')}`,
+        n.presets && `preset:${n.presets.join('+')}`, n.component && `component:${n.component}`].filter(Boolean).join('  ');
+      console.log(`${'  '.repeat(n.address.split('.').length - 1)}${n.address}  ${n.block.replace(/^divi\//, '')}${bits ? '  ' + bits : ''}`);
+    }
+    return;
+  }
+  for (const d of r.documents || []) {
+    console.log(`#${d.post_id} ${d.type} "${d.title}"  hash ${d.hash}`);
+    for (const h of d.hits) console.log(`   ${h.address}  ${h.block}${h.label ? ` "${h.label}"` : ''}${(h.matches || []).map((m) => `\n        ${m.path} = ${m.value}`).join('')}`);
+    if (d.truncated) console.log('   (more blocks match in this document: read it with --id)');
+  }
+  console.log(`${(r.documents || []).length} document(s)${r.has_more ? `; more: --after ${r.next_after}` : ''}${r.skipped ? `; ${r.skipped} skipped (not yours to edit, too big or unparseable)` : ''}${r.capped ? '; ' + r.note : ''}`);
 }
 
 // Refuse options a command does not read (a typo such as `update-page --file x` used to be ignored without a word,
@@ -770,6 +802,25 @@ function checkFlags(cmd, f) {
       const id = f._[0]; if (!id) die('delete-canvas needs <id>');
       await jreq('DELETE', `${api}/et_pb_canvas/${id}${f.force ? '?force=true' : ''}`, c);
       console.log(JSON.stringify({ ok: true, deleted: id }));
+      break;
+    }
+    // Plugin >= 2.7.0: the Divi read side (server-parsed, bounded; read-only). Each case lists its own options (checkFlags).
+    case 'tree': {
+      await diviRead(c, 'tree', { id: f._[0] }, f.json);
+      break;
+    }
+    case 'block-get': {
+      if (!f.at) die('block-get needs --at <address | label:Name | #css-id>');
+      await diviRead(c, 'block', { id: f._[0], at: f.at }, true);
+      break;
+    }
+    case 'interactions': {
+      await diviRead(c, 'interactions', { id: f._[0] }, true);
+      break;
+    }
+    case 'find': {
+      if (!f.q && !f.block) die('find needs --q TEXT and/or --block divi/xxx[,divi/yyy]');
+      await diviRead(c, 'find', { q: f.q, block: f.block, id: f.id, types: f.types, after: f.after }, f.json);
       break;
     }
     case 'postinfo': {

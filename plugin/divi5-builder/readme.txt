@@ -3,7 +3,7 @@ Contributors: doughoseck
 Tags: divi, rest api
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 2.6.0
+Stable tag: 2.7.0
 License: MIT
 
 Build and edit Divi 5 pages over the REST API, plus optional media audit, media clean-up and updates, each behind a switch that is off by default.
@@ -28,6 +28,13 @@ Use at your own risk. With the AI abilities switched on, this plugin lets connec
 From then on, a plugin installed the first way gets its updates in Dashboard > Updates, from GitHub Releases. A must-use copy is updated by replacing the folder.
 
 == Changelog ==
+
+= 2.7.0 =
+* Read a Divi document without downloading it: its block tree (every block's address, label, CSS id and classes, links, presets, hidden breakpoints and interaction ids), one block's settings, a map of which element opens or hides which (with targets found nowhere and canvases nothing points into), and a search for blocks by type or by any setting value in one document or across the site. Available to anyone who may edit the document, as REST routes and as the abilities divi-tree, divi-block-get, divi-interactions and divi-find. Nothing is written.
+* Cached pages are cleared after writes that change many pages: a Theme Builder layout, Theme Options and templates, the design system, the site Custom CSS, and a canvas or a canvas link (its page, or every page for a Theme Builder or global canvas; an edited canvas also refreshes Divi's record of what that page shows). Divi's own clear names the layout or canvas, which has no web address, so caching plugins such as WP Fastest Cache kept serving the old pages until someone cleared them by hand.
+* Works alongside Divi's own MCP server (Divi 5.21): the canvas cache clean-up from 2.4.2 now stands aside while Divi looks after that cache itself, which made every Divi MCP canvas change roll back.
+* A popup canvas that belongs to a Theme Builder layout or an archive now needs the right to edit theme options, for the new reads and for the Divi edit abilities alike, as Divi itself requires; a canvas of a page needs the rights on that page.
+* Updating from 2.6.0 asks nothing again: no switch changes.
 
 = 2.6.0 =
 * Divi's site-wide settings over the REST API. Divi Theme Options and Customizer values (logo, fixed navigation, header style and colours, menu heights, fonts, accent colour and the rest) can be read and set a few at a time by an editor with "edit theme options". Only settings Divi itself defines are reachable; API keys, passwords, the Custom CSS field and the Integration code fields are not. Each value is checked the way Divi checks it and refused when Divi would store something else. A write needs the fingerprint of the settings it was based on, keeps the previous values, and can be undone.

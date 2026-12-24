@@ -202,6 +202,8 @@ if ( ! function_exists( 'd5b_wa_mod_name_ok' ) ) {
 		$id    = is_object( $r ) ? (int) $r->ID : 0;
 		$after = d5b_wa_current_css();
 		$out   = array( 'id' => $id, 'hash' => md5( $after ), 'bytes' => strlen( $after ), 'changed' => true );
+		// 2.7.0: site CSS is inlined in every cached page: clear them all.
+		$out['page_cache_cleared'] = function_exists( 'd5b_purge_page_cache' ) && d5b_purge_page_cache( 0 );
 		if ( $after !== $css ) { $out['warnings'] = array( 'WordPress stored the stylesheet differently from what was given (another plugin may change it); read it again.' ); }
 		$hid = d5b_wc_history_row( 'divi5-builder/appearance-custom-css-set', 'custom_css', $id, 'update', array( 'css' => $cur ), array( 'css' => $after ), 'Updated Custom CSS (' . strlen( $css ) . ' bytes)' );
 		if ( $hid < 1 ) { $out['_history_failed'] = true; }

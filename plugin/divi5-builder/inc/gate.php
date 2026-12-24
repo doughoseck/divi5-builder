@@ -37,6 +37,8 @@ if ( ! function_exists( 'd5b_gate' ) ) {
 			'permission_callback' => function () { return current_user_can( 'edit_posts' ); },
 			'callback'            => 'd5b_status',
 		) );
+		// 2.7.0: the Divi read routes (tree, block, interactions, find): always on, once per server, edit rights per document.
+		if ( function_exists( 'd5b_dr_routes' ) ) { d5b_dr_routes(); }
 	}
 }
 

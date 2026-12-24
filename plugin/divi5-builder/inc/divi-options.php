@@ -281,6 +281,8 @@ if ( ! function_exists( 'd5b_dopt_store' ) ) {
 			ET_Core_PageResource::remove_static_resources( 'all', 'all' );
 			$cleared = true;
 		}
+		// 2.7.0: Theme Options and templates shape every page: clear the cached pages too (Divi's own 'all' clear does not).
+		if ( function_exists( 'd5b_purge_page_cache' ) ) { d5b_purge_page_cache( 0 ); }
 		return $cleared;
 	}
 

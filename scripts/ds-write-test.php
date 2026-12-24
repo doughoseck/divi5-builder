@@ -40,6 +40,9 @@ function register_post_meta() {}
 function __( $s ) { return $s; }
 function esc_html__( $s ) { return $s; }
 function current_user_can( $cap ) { return ! empty( $GLOBALS['d5b_caps'][ $cap ] ); }
+// Divi 5.21 calls these core helpers (GlobalData::...): as core 6.x, wp_parse_list splits on commas and whitespace.
+function wp_parse_list( $l ) { return is_array( $l ) ? $l : preg_split( '/[\s,]+/', (string) $l, -1, PREG_SPLIT_NO_EMPTY ); }
+function wp_parse_id_list( $l ) { return array_unique( array_map( function ( $n ) { return abs( (int) $n ); }, wp_parse_list( $l ) ) ); }
 function get_current_user_id() { return 1; }
 function get_option( $name, $default = false ) { return array_key_exists( $name, $GLOBALS['d5b_options'] ) ? $GLOBALS['d5b_options'][ $name ] : $default; }
 function update_option( $name, $value ) { $GLOBALS['d5b_options'][ $name ] = $value; return true; }

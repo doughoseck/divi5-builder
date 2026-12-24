@@ -161,7 +161,7 @@ if ( isset( $argv[1] ) && '--snapshot' === $argv[1] ) {
 // ---- the plugin, as the loader loads it (write-common.php first among the write files)
 // maint-common.php before the write files, as the loader has it (the maintenance files build their definitions with its
 // d5b_maint_can when they are included).
-foreach ( array( 'parts', 'switches', 'abilities/categories', 'abilities/register', 'abilities/secrets', 'abilities/audit', 'abilities/scrub', 'abilities/history', 'abilities/confirm', 'abilities/maint-common', 'blocks-text-fields', 'blocks' ) as $f ) { require $dir . '/inc/' . $f . '.php'; }
+foreach ( array( 'parts', 'switches', 'abilities/categories', 'abilities/register', 'abilities/secrets', 'abilities/audit', 'abilities/scrub', 'abilities/history', 'abilities/confirm', 'abilities/maint-common', 'blocks-text-fields', 'blocks', 'divi-read' ) as $f ) { require $dir . '/inc/' . $f . '.php'; }
 $d5b_files = array_values( array_filter( glob( $dir . '/inc/abilities/*.php' ), function ( $p ) { return 1 === preg_match( '/^(read|write)-/', basename( $p ) ); } ) );
 usort( $d5b_files, function ( $a, $b ) { $w = function ( $p ) { return 'write-common.php' === basename( $p ) ? 1 : ( 0 === strpos( basename( $p ), 'read-' ) ? 0 : 2 ); }; return $w( $a ) <=> $w( $b ) ?: strcmp( $a, $b ); } );
 foreach ( $d5b_files as $f ) { require $f; }
@@ -269,6 +269,11 @@ $old_file = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'd5b-pb-ce24986-' . getmy
 $m5_n    = 0;
 $old_src = str_replace( 'if ( ! hash_equals( $current, $expect ) ) {', 'if ( ! hash_equals( $current, strtolower( $expect ) ) ) {', $old_src, $m5_n );
 check( 'Task 11 M5: the hash comparison of the old route is found once and given the same lowercase change', 1 === $m5_n );
+// 2.7.0, the second deliberate change: a TB write also reports page_cache_cleared (false here: no Divi, so no
+// et_core_clear_wp_cache in the snapshot run). The old file gets the same field, so everything else must still match.
+$pc_n    = 0;
+$old_src = str_replace( "'static_css_cache_cleared' => \$cleared );", "'static_css_cache_cleared' => \$cleared, 'page_cache_cleared' => false );", $old_src, $pc_n );
+check( '2.7.0: the old route\'s TB write result is found once and given the same page_cache_cleared field', 1 === $pc_n );
 file_put_contents( $old_file, $old_src );
 check( 'the file as it was at ce24986 comes from git, with the three route closures in it', false !== strpos( $old_src, '$tb_write = function' ) && false === strpos( $old_src, 'function d5b_tb_write' ) );
 list( $c1, $before, $e1 ) = $run( $old_file );
@@ -307,6 +312,12 @@ $o = $tgt(); $exp = array(); foreach ( $table as $k => $v ) { $exp[ $k ] = 'not_
 check( 'without unfiltered_html every reachable row is refused (needs_unfiltered_html); d5b_wd_reach without the html check still reaches them', $exp === $o && 'post' === d5b_wd_reach( $ids['page'], false )['via'] && 'tb' === d5b_wd_reach( $ids['et_footer_layout'], false )['via'], $o );
 t_set_caps( without( ADMIN, 'edit_theme_options' ) );
 check( 'without edit_theme_options the layouts are refused (not_allowed); posts, canvases and library items are not', 'not_allowed' === code( d5b_wd_target( $ids['et_header_layout'] ) ) && 'post' === d5b_wd_target( $ids['page'] )['via'] && 'post' === d5b_wd_target( $ids['et_pb_canvas'] )['via'] );
+// 2.7.0: a canvas needs what its owner needs: a Theme Builder layout's canvas is refused without edit_theme_options.
+$rL = t_add_post( array( 'post_type' => 'et_body_layout', 'post_content' => '<!-- wp:divi/placeholder --><!-- /wp:divi/placeholder -->' ) );
+$rC = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) ); t_add_meta( $rC, '_divi_canvas_parent_post_id', (string) $rL );
+$rX = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) ); t_add_meta( $rX, '_divi_canvas_parent_context', 'archive:category' );
+$rP = t_add_post( array( 'post_type' => 'page' ) ); $rPC = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) ); t_add_meta( $rPC, '_divi_canvas_parent_post_id', (string) $rP );
+check( '2.7.0: without edit_theme_options a canvas of a Theme Builder layout or of an archive is not_allowed; a page\'s canvas still is reachable', 'not_allowed' === code( d5b_wd_reach( $rC, false ) ) && 'not_allowed' === code( d5b_wd_reach( $rX, false ) ) && is_array( d5b_wd_reach( $rPC, false ) ) );
 t_set_caps( ADMIN );
 d5b_abilities_set_category( 'pages', false, false, 'tester' );
 check( 'strictest switch wins: with pages off a page is not_allowed; posts, custom items, layouts and canvases stay reachable', 'not_allowed' === code( d5b_wd_target( $ids['page'] ) ) && 'post' === d5b_wd_target( $ids['post'] )['via'] && 'post' === d5b_wd_target( $ids['book'] )['via'] && 'tb' === d5b_wd_target( $ids['et_body_layout'] )['via'] && 'post' === d5b_wd_target( $ids['et_pb_layout'] )['via'] );
@@ -390,10 +401,67 @@ $pD = t_add_post( array( 'post_type' => 'post', 'post_content' => '<!-- wp:divi/
 t_add_meta( $pD, '_divi_dynamic_assets_canvases_used', array( 'x' ) ); t_add_meta( $pN, '_divi_dynamic_assets_canvases_used', array( 'x' ) );
 d5b_forget_divi_canvas_cache_on_save( $pD, get_post( $pD ) ); d5b_forget_divi_canvas_cache_on_save( $pN, get_post( $pN ) );
 check( 'save_post: a post with Divi blocks loses the cache, a plain post keeps it', array() === rows_of( $pD, '_divi_dynamic_assets_canvases_used' ) && array( array( 'x' ) ) === rows_of( $pN, '_divi_dynamic_assets_canvases_used' ) );
+// 2.7.0 canvas follow-ups: a save of an existing canvas is queued and run at shutdown (after any Divi transaction).
+if ( ! function_exists( 'delete_post_meta_by_key' ) ) { eval( 'function delete_post_meta_by_key( $k ) { foreach ( $GLOBALS["T_meta"] as $id => $keys ) { unset( $GLOBALS["T_meta"][ $id ][ $k ] ); } return true; }' ); }
 $pP = t_add_post( array( 'post_type' => 'page' ) ); $cS = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) );
 t_add_meta( $cS, '_divi_canvas_parent_post_id', (string) $pP ); t_add_meta( $pP, '_divi_dynamic_assets_canvases_used', array( 'x' ) );
+$GLOBALS['T_actions']['shutdown'] = array(); $GLOBALS['d5b_canvas_followups'] = array();
+d5b_queue_canvas_followup( $cS, get_post( $cS ), true ); d5b_queue_canvas_followup( $cS, get_post( $cS ), true );
+check( 'a canvas save is only queued: the parent keeps its cache until shutdown, and shutdown is hooked once', array( array( 'x' ) ) === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) && array( 'd5b_canvas_followups_run' ) === $GLOBALS['T_actions']['shutdown'] );
+d5b_canvas_followups_run();
+check( 'at shutdown the canvas\'s page loses its canvas cache (Divi 5.21\'s own handler only drops the canvas\'s)', array() === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) && array() === $GLOBALS['d5b_canvas_followups'] );
+$cNew = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) );
+d5b_queue_canvas_followup( $cNew, get_post( $cNew ), false ); d5b_queue_canvas_followup( $pP, get_post( $pP ), true );
+check( 'a NEW canvas (update false) and anything that is not a canvas are not queued', array() === ( $GLOBALS['d5b_canvas_followups'] ?? array() ) );
+// the post's own cache: before 5.21 the hook drops it; with Divi's handler unhooked (a transaction) or on 5.21+ it stays out
+if ( ! class_exists( 'ET_Core_PageResource' ) ) { eval( 'class ET_Core_PageResource { public static function save_post_cb() {} }' ); }
+$divi_cb = array( 'ET_Core_PageResource', 'save_post_cb' );
+add_action( 'save_post', $divi_cb, 10, 3 );
+t_add_meta( $cS, '_divi_dynamic_assets_canvases_used', array( 'y' ) );
 d5b_forget_divi_canvas_cache_on_save( $cS, get_post( $cS ) );
-check( 'save_post of a canvas drops its parent\'s cache too', array() === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) );
+check( 'Divi before 5.21 with its own handler hooked: the hook drops the canvas\'s own cache', array() === rows_of( $cS, '_divi_dynamic_assets_canvases_used' ) );
+remove_action( 'save_post', $divi_cb, 10 );
+t_add_meta( $pP, '_divi_dynamic_assets_canvases_used', array( 'z' ) ); t_add_meta( $cS, '_divi_dynamic_assets_canvases_used', array( 'z' ) );
+d5b_forget_divi_canvas_cache_on_save( $cS, get_post( $cS ) );
+check( 'Divi has unhooked its handler (a Divi MCP transaction): the save hook writes nothing', array( array( 'z' ) ) === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) && array( array( 'z' ) ) === rows_of( $cS, '_divi_dynamic_assets_canvases_used' ) );
+add_action( 'save_post', $divi_cb, 10, 3 );
+define( 'ET_BUILDER_PRODUCT_VERSION', '5.21.0' );
+d5b_forget_divi_canvas_cache_on_save( $pP, get_post( $pP ) ); d5b_forget_divi_canvas_cache_on_save( $cS, get_post( $cS ) );
+check( 'Divi 5.21+ clears a post\'s own cache itself: the save hook stays out even with Divi\'s handler hooked', array( array( 'z' ) ) === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) && array( array( 'z' ) ) === rows_of( $cS, '_divi_dynamic_assets_canvases_used' ) );
+$GLOBALS['d5b_canvas_followups'] = array();
+d5b_queue_canvas_followup( $cS, get_post( $cS ), true ); d5b_canvas_followups_run();
+check( 'Divi 5.21+: a canvas edit still clears its PAGE\'s canvas cache at shutdown (the review\'s regression)', array() === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) );
+t_add_meta( $pP, '_divi_dynamic_assets_canvases_used', array( 'w' ) );
+$r9 = d5b_link_canvas( $pP, $cS );
+check( 'our own link-canvas still drops the parent\'s cache on Divi 5.21+ (an explicit clear in our own request)', is_array( $r9 ) && true === $r9['ok'] && array() === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) );
+// page cache clears through Divi's et_core_clear_wp_cache (a stand-in that records what it was asked)
+check( 'without Divi\'s et_core_clear_wp_cache nothing is asked and the helper says so', ! function_exists( 'et_core_clear_wp_cache' ) && false === d5b_purge_page_cache( 0 ) );
+eval( 'function et_core_clear_wp_cache( $post_id = "" ) { $GLOBALS["T_page_cache"][] = $post_id; }' );
+$run = function ( array $ids ) { $GLOBALS['d5b_canvas_followups'] = array(); $GLOBALS['T_page_cache'] = array(); foreach ( $ids as $i ) { d5b_queue_canvas_followup( $i, get_post( $i ), true ); } d5b_canvas_followups_run(); return $GLOBALS['T_page_cache']; };
+check( 'a canvas of a page: that page\'s cached copy is cleared at shutdown (Divi adds the homepage itself)', array( $pP ) === $run( array( $cS ) ) );
+$bL = t_add_post( array( 'post_type' => 'et_body_layout', 'post_content' => '<!-- wp:divi/placeholder --><!-- /wp:divi/placeholder -->' ) );
+$cT = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) );
+t_add_meta( $cT, '_divi_canvas_parent_post_id', (string) $bL ); t_add_meta( $bL, '_divi_dynamic_assets_canvases_used', array( 'b' ) );
+check( 'a canvas of a Theme Builder layout: the layout loses its canvas cache and every cached page goes (one purge, "")', array( '' ) === $run( array( $cT ) ) && array() === rows_of( $bL, '_divi_dynamic_assets_canvases_used' ) );
+$cG = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) );
+$pO = t_add_post( array( 'post_type' => 'page' ) ); t_add_meta( $pO, '_divi_dynamic_assets_canvases_used', array( 'g' ) );
+check( 'a global canvas: every post\'s canvas cache goes (it may show anywhere, here a page with no canvas of its own) and every cached page, once', array( '' ) === $run( array( $cG, $cS ) ) && array() === rows_of( $pO, '_divi_dynamic_assets_canvases_used' ) );
+$cA = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) );
+t_add_meta( $cA, '_divi_canvas_parent_context', 'archive:category' ); t_add_meta( $pP, '_divi_dynamic_assets_canvases_used', array( 'a' ) );
+check( 'a canvas of an archive context: every cached page goes, the other posts keep their canvas caches', array( '' ) === $run( array( $cA ) ) && array( array( 'a' ) ) === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) );
+$GLOBALS['T_page_cache'] = array();
+$pQ = t_add_post( array( 'post_type' => 'page' ) );
+d5b_link_canvas( $pQ, $cS );
+check( 'link-canvas clears the cached copies of the page it now shows on and of the page it left', in_array( $pQ, $GLOBALS['T_page_cache'], true ) && in_array( $pP, $GLOBALS['T_page_cache'], true ) && ! in_array( '', $GLOBALS['T_page_cache'], true ), $GLOBALS['T_page_cache'] );
+$GLOBALS['T_page_cache'] = array(); d5b_link_canvas( $bL, $cS );
+check( 'link-canvas to a Theme Builder layout clears every cached page', in_array( '', $GLOBALS['T_page_cache'], true ) );
+$GLOBALS['T_page_cache'] = array(); d5b_link_canvas( 0, $cS );
+check( 'link-canvas making a canvas global clears every cached page', array( '' ) === $GLOBALS['T_page_cache'] );
+$tbL = t_add_post( array( 'post_type' => 'et_footer_layout', 'post_content' => '<!-- wp:divi/placeholder --><!-- wp:divi/section {} --><!-- /wp:divi/section --><!-- /wp:divi/placeholder -->' ) );
+$GLOBALS['T_page_cache'] = array();
+$rT = d5b_tb_put( $tbL, '<!-- wp:divi/placeholder --><!-- wp:divi/section {"a":1} --><!-- /wp:divi/section --><!-- /wp:divi/placeholder -->' );
+check( 'a Theme Builder layout write clears every cached page and says so (page_cache_cleared)', is_array( $rT ) && true === $rT['ok'] && true === $rT['page_cache_cleared'] && in_array( '', $GLOBALS['T_page_cache'], true ) );
+remove_action( 'save_post', $divi_cb, 10 );
 
 // =====================================================================================================
 echo "design system writes\n";

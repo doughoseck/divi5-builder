@@ -1099,7 +1099,7 @@ echo "history reads: a kept copy shows as its size\n";
 disk_site(); d5b_abilities_set_category( 'history', true, false, 'tester' );
 $u1 = (int) call( 'plugins-update', array( 'plugin' => AKISMET ) )['history_id'];
 $g = call( 'history-change-get', array( 'id' => $u1 ) );
-check( 'history-change-get: kept is { bytes, files } only; neither the store path nor the <id>-<hex> folder name', is_array( $g ) && array( 'bytes', 'files' ) === array_keys( (array) ( $g['after']['kept'] ?? array() ) ) && 3 === $g['after']['kept']['files'] && false === strpos( json_encode( $g ), 'd5b-history' ) && false === strpos( json_encode( $g ), $u1 . '-' ), $g );
+check( 'history-change-get: kept is { bytes, files } only; neither the store path nor the <id>-<hex> folder name', is_array( $g ) && array( 'bytes', 'files' ) === array_keys( (array) ( $g['after']['kept'] ?? array() ) ) && 3 === $g['after']['kept']['files'] && false === strpos( json_encode( $g ), 'd5b-history' ) && ! preg_match( '/(?<![0-9])' . $u1 . '-[0-9a-f]{6,}/', json_encode( $g ) ), $g );
 $l = call( 'history-changes-list', array() );
 check( 'history-changes-list: no path either', is_array( $l ) && false === strpos( json_encode( $l ), 'd5b-history' ) );
 $GLOBALS['T_plugins_disk'] = false;

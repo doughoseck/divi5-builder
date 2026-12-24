@@ -220,6 +220,7 @@ $r = call( 'appearance-custom-css-set', array( 'css' => '', 'expect_hash' => str
 $row = hlast();
 check( 'an empty css with the right hash (any letter case) writes; the row holds the previous 200 KB stylesheet whole', is_array( $r ) && true === $r['changed'] && '' === wp_get_custom_css() && md5( '' ) === $r['hash'] && 0 === $r['bytes'] && $n0 + 1 === count( hrows() )
 	&& 'custom_css' === $row['object_type'] && 55 === (int) $row['object_id'] && 55 === $r['id'] && 'update' === $row['action'] && 'divi5-builder/appearance-custom-css-set' === $row['ability'] && array( 'css' => $old ) === $row['before'] && strlen( $old ) > 200000 && 'Updated Custom CSS (0 bytes)' === $row['summary'], array( $r, strlen( $row['before']['css'] ?? '' ) ) );
+check( '2.7.0: a CSS write reports page_cache_cleared (false here: no Divi and no page-building.php, so nothing could be asked)', is_array( $r ) && array_key_exists( 'page_cache_cleared', $r ) && false === $r['page_cache_cleared'] );
 $r = call( 'appearance-custom-css-set', array( 'css' => 'h1{color:blue}', 'expect_hash' => md5( '' ) ) );
 $row = hlast();
 check( 'the next write with the returned hash works; summary has the byte count', is_array( $r ) && 'h1{color:blue}' === wp_get_custom_css() && md5( 'h1{color:blue}' ) === $r['hash'] && 'Updated Custom CSS (14 bytes)' === $row['summary'] && array( 'css' => '' ) === $row['before'] && array( 'css' => 'h1{color:blue}' ) === $row['after'], $row );

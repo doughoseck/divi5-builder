@@ -51,6 +51,8 @@ function update_post_meta( $id, $k, $v ) { if ( true === $GLOBALS['frozen'] && 0
 function delete_post_meta( $id, $k ) { unset( $GLOBALS['M'][ (int) $id ][ $k ] ); return true; }
 function metadata_exists( $t, $id, $k ) { return isset( $GLOBALS['M'][ (int) $id ][ $k ] ); }
 class ET_Core_PageResource { static function remove_static_resources() { $GLOBALS['cleared']++; } }
+// 2.7.0: page-building.php (not loaded here) owns d5b_purge_page_cache; this stand-in records what Theme Options asks of it.
+function d5b_purge_page_cache( $post_id = 0 ) { $GLOBALS['purged'][] = $post_id; return true; }
 
 if ( '' !== $divi ) {
 	// What Divi's sanitizers call for their lists of choices.
@@ -176,7 +178,7 @@ check( 'dry run lists an unchanged key', array( 'accent_color' ) === $d['unchang
 check( 'dry run writes nothing (no option, no backup)', snap() === $before && ! isset( $GLOBALS['O']['d5b_dopt_backups'] ) );
 
 // ---------------------------------------------------------------------------------------------- write
-$GLOBALS['cleared'] = 0;
+$GLOBALS['cleared'] = 0; $GLOBALS['purged'] = array();
 $w = d5b_dopt_set( array(
 	'divi_fixed_nav'        => 'off',
 	'show_search_icon'      => 'off',
@@ -200,6 +202,7 @@ check( 'a key that did not change is not reported as changed', ! isset( $w['chan
 check( 'keys outside the write are untouched', '<script>secret()</script>' === $s['divi_integration_head'] && 'https://example.test/logo.png' === $s['divi_logo'] );
 check( 'the write reports the new hash', $w['new_hash'] === d5b_dopt_get()['hash'] && $w['new_hash'] !== $h );
 check( 'the write clears Divi\'s static CSS', 1 === $GLOBALS['cleared'] && true === $w['static_css_cache_cleared'] );
+check( '2.7.0: the write also clears every cached page (one purge, all pages)', array( 0 ) === ( $GLOBALS['purged'] ?? null ) );
 $bk = d5b_dopt_backups()['backups'];
 check( 'one backup, with the changed keys only', 1 === count( $bk ) && 7 === count( $bk[0]['keys'] ) );
 $h2 = $w['new_hash'];
