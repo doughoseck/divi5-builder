@@ -31,7 +31,7 @@
  *   node wp.js <site> get-canvas <id> [--raw | --out F]
  *   node wp.js <site> create-canvas --title T --content-file F
  *   node wp.js <site> update-canvas <id> --content-file F (--expect-hash H | --force) [--title T]
- *   node wp.js <site> link-canvas <canvas_id> <parent_id>   # parent = page, or a Theme Builder layout
+ *   node wp.js <site> link-canvas <canvas_id> <parent_id>   # parent = page, a Theme Builder layout, or "global"
  *   --- Read a Divi document without downloading it (plugin >= 2.7.0; read-only; pages, posts, TB layouts, canvases, Library) ---
  *   node wp.js <site> tree <id> [--json]           # every block: address, label, #id, .classes, links, targets, hidden, presets + hash
  *   node wp.js <site> block-get <id> --at A        # one block's settings (A = 3.2.1.4, label:Name or #css-id)
