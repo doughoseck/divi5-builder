@@ -1208,6 +1208,12 @@ if ( ! function_exists( 'd5b_wm_curl_pin' ) ) {
 	}
 }
 class T_CurlHandle { public $id; public $resolve = array(); function __construct( $id ) { $this->id = $id; } }
+// As core: with a callback, its priority when hooked, else false; without one, whether anything is hooked.
+function has_action( $h, $cb = false ) {
+	if ( false === $cb ) { return ! empty( $GLOBALS['T_actions'][ $h ] ); }
+	foreach ( $GLOBALS['T_actions'][ $h ] ?? array() as $i => $c ) { if ( $c === $cb ) { return $GLOBALS['T_priorities'][ $h ][ $i ] ?? 10; } }
+	return false;
+}
 function remove_action( $h, $cb, $p = 10 ) {
 	foreach ( $GLOBALS['T_actions'][ $h ] ?? array() as $i => $c ) {
 		if ( $c === $cb ) { unset( $GLOBALS['T_actions'][ $h ][ $i ], $GLOBALS['T_priorities'][ $h ][ $i ] ); $GLOBALS['T_actions'][ $h ] = array_values( $GLOBALS['T_actions'][ $h ] ); $GLOBALS['T_priorities'][ $h ] = array_values( $GLOBALS['T_priorities'][ $h ] ?? array() ); return true; }

@@ -394,6 +394,24 @@ $pP = t_add_post( array( 'post_type' => 'page' ) ); $cS = t_add_post( array( 'po
 t_add_meta( $cS, '_divi_canvas_parent_post_id', (string) $pP ); t_add_meta( $pP, '_divi_dynamic_assets_canvases_used', array( 'x' ) );
 d5b_forget_divi_canvas_cache_on_save( $cS, get_post( $cS ) );
 check( 'save_post of a canvas drops its parent\'s cache too', array() === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) );
+// 2.6.1: stay out while Divi looks after the cache (its handler unhooked = a Divi MCP transaction; Divi 5.21+ always).
+if ( ! class_exists( 'ET_Core_PageResource' ) ) { eval( 'class ET_Core_PageResource { public static function save_post_cb() {} }' ); }
+$divi_cb = array( 'ET_Core_PageResource', 'save_post_cb' );
+add_action( 'save_post', $divi_cb, 10, 3 );
+t_add_meta( $pP, '_divi_dynamic_assets_canvases_used', array( 'y' ) );
+d5b_forget_divi_canvas_cache_on_save( $cS, get_post( $cS ) );
+check( 'Divi before 5.21 with its own handler hooked: the hook still drops the parent\'s cache', array() === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) );
+remove_action( 'save_post', $divi_cb, 10 );
+t_add_meta( $pP, '_divi_dynamic_assets_canvases_used', array( 'z' ) ); t_add_meta( $cS, '_divi_dynamic_assets_canvases_used', array( 'z' ) );
+d5b_forget_divi_canvas_cache_on_save( $cS, get_post( $cS ) );
+check( 'Divi has unhooked its handler (a Divi MCP transaction): the hook touches neither the canvas nor its parent', array( array( 'z' ) ) === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) && array( array( 'z' ) ) === rows_of( $cS, '_divi_dynamic_assets_canvases_used' ) );
+add_action( 'save_post', $divi_cb, 10, 3 );
+define( 'ET_BUILDER_PRODUCT_VERSION', '5.21.0' );
+d5b_forget_divi_canvas_cache_on_save( $pP, get_post( $pP ) ); d5b_forget_divi_canvas_cache_on_save( $cS, get_post( $cS ) );
+check( 'Divi 5.21+ clears the cache itself: the hook stays out even with Divi\'s handler hooked', array( array( 'z' ) ) === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) && array( array( 'z' ) ) === rows_of( $cS, '_divi_dynamic_assets_canvases_used' ) );
+$r9 = d5b_link_canvas( $pP, $cS );
+check( 'our own link-canvas still drops the parent\'s cache on Divi 5.21+ (an explicit clear in our own request)', is_array( $r9 ) && true === $r9['ok'] && array() === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) );
+remove_action( 'save_post', $divi_cb, 10 );
 
 // =====================================================================================================
 echo "design system writes\n";

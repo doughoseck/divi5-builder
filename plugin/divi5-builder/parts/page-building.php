@@ -1187,8 +1187,22 @@ if ( ! function_exists( 'd5b_forget_divi_canvas_cache' ) ) {
 		$post_id = (int) $post_id;
 		if ( $post_id > 0 ) { delete_post_meta( $post_id, '_divi_dynamic_assets_canvases_used' ); }
 	}
+	/**
+	 * 2.6.1: true when Divi looks after the canvas cache on this save itself, so the save_post hook must stay out:
+	 * - Divi 5.21+: its own save_post handler (ET_Core_PageResource::save_post_cb -> clear_post_meta_caches) drops
+	 *   `_divi_dynamic_assets_canvases_used` on every save, so ours is redundant there;
+	 * - Divi has unhooked that handler: one of its own transactions (Divi MCP) is running. It reconciles the cache itself
+	 *   and checks the owner's exact state before committing; a delete from us mid-transaction made every Divi MCP
+	 *   canvas create roll back ("divi_mcp_canvas_write_rolled_back", internetupstart 2026-12-24).
+	 * Our explicit clears in link-canvas and the Theme Builder write stay: they run in our own requests.
+	 */
+	function d5b_divi_handles_canvas_cache(): bool {
+		if ( defined( 'ET_BUILDER_PRODUCT_VERSION' ) && version_compare( (string) ET_BUILDER_PRODUCT_VERSION, '5.21.0', '>=' ) ) { return true; }
+		return class_exists( 'ET_Core_PageResource' ) && false === has_action( 'save_post', array( 'ET_Core_PageResource', 'save_post_cb' ) );
+	}
 	/** save_post: any post that holds Divi 5 blocks (pages, posts, layouts, canvases) loses the cache on every save. */
 	function d5b_forget_divi_canvas_cache_on_save( $post_id, $post = null ): void {
+		if ( d5b_divi_handles_canvas_cache() ) { return; }
 		$post = $post ?: get_post( $post_id );
 		if ( ! $post || 'revision' === $post->post_type || false === strpos( (string) $post->post_content, 'wp:divi/' ) ) { return; }
 		d5b_forget_divi_canvas_cache( $post_id );
