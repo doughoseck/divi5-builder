@@ -432,3 +432,21 @@ type. Verify three ways: direct address 301, the `dp_action` address 200 with th
   on the popup section: `overflow-y: auto; justify-content: flex-start`, the row with `margin-top: auto; margin-bottom:
   auto; max-height: none` (centred while it fits, scrollable when not), and `body.admin-bar selector { top: 32px;
   height: calc(100vh - 32px) }` (46px under 783px). The change shows only after Divi's static CSS is cleared.
+
+## Theme Builder popups on Divi 5.21, and Divi's own MCP (2026-12-24)
+
+- **A canvas owned by a Theme Builder body layout now renders** when a button in that layout targets it (Divi 5.21;
+  on 5.15 to 5.20 a trigger inside a body layout never got its canvas appended). Proven with a quote popup on every
+  blog post: overlay section `disabledOn` everywhere, a backdrop row and a dialog row (close icon, heading, a Gravity
+  Form shortcode in a text module), button click `addVisibility`, close icon and backdrop click `removeVisibility`.
+- **Layering trap.** Divi wraps each layout in `.et_builder_inner_content` with `position: relative; z-index: 1`.
+  A fixed popup inside a body layout is therefore below the footer's wrapper and the fixed header (`#top-header`
+  100000, `#main-header` 99999). The generic fix is in SKILL.md (Popups): lift the wrapper with `:has()` while a fixed
+  interaction target is shown (Divi sets `display: flex !important` inline then).
+- **Divi MCP's own recipe** for the same popup: create a local canvas on the published layout (it starts with one
+  empty section), add modules to the canvas post, add the close interaction inside the canvas FIRST (that makes the
+  section a persistent target), then on the layout's button a click `addVisibility` plus a load `removeVisibility`
+  with `target_canvas_post_id`. Its interaction tool refuses a layout saved in an older Divi 5 format until a module
+  edit has migrated it. A section hidden only by a load interaction can show for a moment while the page loads, so
+  this skill starts it hidden with `disabledOn` instead.
+- **Reading it back:** `wp.js interactions <layout id>` lists the button's target as `found_in: ["canvas:<id>"]`.

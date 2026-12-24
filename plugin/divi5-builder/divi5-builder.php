@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Divi 5 Builder
  * Description: Build and edit Divi 5 pages over the REST API, plus optional media audit, media clean-up and updates, each behind a switch that is off by default.
- * Version: 2.6.0
+ * Version: 2.7.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: divi5-builder skill
@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // Loaded twice (a must-use copy and a normal copy, or two folders): the first copy wins, the second does nothing.
 if ( defined( 'D5B_VERSION' ) ) { return; }
 
-define( 'D5B_VERSION', '2.6.0' );
+define( 'D5B_VERSION', '2.7.0' );
 define( 'D5B_FILE', __FILE__ );
 
 // An explicit list, not a directory scan: a file left behind by an older copy (copying over the folder by FTP does not
@@ -38,6 +38,7 @@ foreach ( array(
 	'inc/takeover.php',
 	'inc/blocks-text-fields.php',
 	'inc/blocks.php',
+	'inc/divi-read.php',
 	'inc/abilities/categories.php',
 	'inc/abilities/register.php',
 	'inc/abilities/secrets.php',
@@ -92,6 +93,9 @@ add_filter( 'register_post_type_args', 'd5b_canvas_rest_args', 10, 2 );
 
 // Late, so an old copy's routes are already there to see.
 add_action( 'rest_api_init', 'd5b_gate', 99 );
+
+// 2.7.0: the Divi read routes (tree, block, interactions, find). Always on, like page building; edit rights per document.
+add_action( 'rest_api_init', 'd5b_dr_routes' );
 
 // 2.4.2: every save of a post that holds Divi 5 blocks drops Divi's per-post canvas cache, which only the builder's own
 // save cleared before (a popup canvas linked or edited over REST stayed out of the page until then).

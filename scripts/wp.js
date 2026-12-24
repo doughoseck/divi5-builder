@@ -32,6 +32,12 @@
  *   node wp.js <site> create-canvas --title T --content-file F
  *   node wp.js <site> update-canvas <id> --content-file F (--expect-hash H | --force) [--title T]
  *   node wp.js <site> link-canvas <canvas_id> <parent_id>   # parent = page, or a Theme Builder layout
+ *   --- Read a Divi document without downloading it (plugin >= 2.7.0; read-only; pages, posts, TB layouts, canvases, Library) ---
+ *   node wp.js <site> tree <id> [--json]           # every block: address, label, #id, .classes, links, targets, hidden, presets + hash
+ *   node wp.js <site> block-get <id> --at A        # one block's settings (A = 3.2.1.4, label:Name or #css-id)
+ *   node wp.js <site> interactions <id>            # who opens what: triggers, targets resolved to this doc/canvases, missing, untargeted
+ *   node wp.js <site> find [--q TEXT] [--block divi/button,...] [--id N] [--types page,et_body_layout] [--page N] [--json]
+ *                                                  # blocks whose type/settings match, one doc or site-wide (50 docs a page)
  *   --- Theme Builder (needs divi5-builder-rest.php >= 1.5; see SKILL.md) ---
  *   node wp.js <site> plugin-version               # which divi5-builder plugin version is installed
  *   node wp.js <site> status                       # the plugin's status route: version, which switches are on (read-only)
@@ -770,6 +776,40 @@ function checkFlags(cmd, f) {
       const id = f._[0]; if (!id) die('delete-canvas needs <id>');
       await jreq('DELETE', `${api}/et_pb_canvas/${id}${f.force ? '?force=true' : ''}`, c);
       console.log(JSON.stringify({ ok: true, deleted: id }));
+      break;
+    }
+    case 'tree':
+    case 'block-get':
+    case 'interactions':
+    case 'find': {
+      // Plugin >= 2.7.0: the Divi read side (server-parsed, bounded; read-only). tree/interactions <id>; block-get <id> --at A;
+      // find [--q TEXT] [--block divi/button,...] [--id N] [--types page,et_body_layout,...] [--page N]. --json = raw answer.
+      const base = `${c.url.replace(/\/$/, '')}/wp-json/divi5-builder/v1/divi-read/`;
+      const q = new URLSearchParams();
+      if (cmd !== 'find') { const id = f._[0]; if (!id || !/^\d+$/.test(String(id))) die(`${cmd} needs <id>`); q.set('id', String(id)); }
+      if (cmd === 'block-get') { if (!f.at) die('block-get needs --at <address | label:… | #css-id>'); q.set('at', String(f.at)); }
+      if (cmd === 'find') {
+        if (!f.q && !f.block) die('find needs --q TEXT and/or --block divi/xxx[,divi/yyy]');
+        for (const k of ['q', 'block', 'id', 'types', 'page']) if (f[k] != null && f[k] !== true) q.set(k, String(f[k]));
+      }
+      const route = cmd === 'block-get' ? 'block' : cmd;
+      const r = await jreq('GET', `${base}${route}?${q.toString()}`, c);
+      if (f.json || cmd === 'block-get' || cmd === 'interactions') { console.log(JSON.stringify(r, null, 2)); break; }
+      if (cmd === 'tree') {
+        console.log(`#${r.post_id} ${r.type} ${r.status} "${r.title}"  hash ${r.hash}  ${r.count} blocks${r.truncated ? ` (first ${r.limit} shown)` : ''}`);
+        for (const n of r.nodes || []) {
+          const bits = [n.label && `"${n.label}"`, n.cssId && `#${n.cssId}`, n.cssClass && `.${n.cssClass.replace(/ /g, '.')}`, n.links && `-> ${n.links.join(' ')}`,
+            n.interactionTarget && `target:${n.interactionTarget}`, n.interactions && `${n.interactions} interaction(s)`, n.hiddenOn && `hidden:${n.hiddenOn.join(',')}`,
+            n.presets && `preset:${n.presets.join('+')}`, n.component && `component:${n.component}`].filter(Boolean).join('  ');
+          console.log(`${'  '.repeat(n.address.split('.').length - 1)}${n.address}  ${n.block.replace(/^divi\//, '')}${bits ? '  ' + bits : ''}`);
+        }
+        break;
+      }
+      for (const d of r.documents || []) {
+        console.log(`#${d.post_id} ${d.type} "${d.title}"  hash ${d.hash}`);
+        for (const h of d.hits) console.log(`   ${h.address}  ${h.block}${h.label ? ` "${h.label}"` : ''}${(h.matches || []).map((m) => `\n        ${m.path} = ${m.value}`).join('')}`);
+      }
+      console.log(`${(r.documents || []).length} document(s)${r.has_more ? `; more: --page ${(r.page || 1) + 1}` : ''}${r.skipped ? `; ${r.skipped} skipped (not yours to edit, too big or unparseable)` : ''}${r.capped ? '; ' + r.note : ''}`);
       break;
     }
     case 'postinfo': {

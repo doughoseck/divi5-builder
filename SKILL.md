@@ -181,6 +181,42 @@ CSS and hard-coded per-module values destroy that.
 Lessons from Divi 4 to Divi 5 upgrades (migrator bugs, image descriptions, headings, Library items, old row classes,
 caching, Yoast and Gravity Forms over REST): `references/divi5-upgrade-lessons.md`.
 
+## Working rules for any Divi task (ideas taken from Divi's own MCP skills, Divi 5.21)
+
+Divi 5.21 ships its own MCP server with a starter skill. These are the parts of its approach this skill did not spell
+out, in our words.
+
+**Know which thing you are changing.** Most mistakes are a change made to the wrong kind of object:
+
+| Thing | What it is | Easily confused with |
+|---|---|---|
+| Global colour / variable | A named design value (colour, number, font, text, link, image) | A preset, or a value typed on a module |
+| Module preset | Saved styling for one module type | An option group preset, a Component |
+| Option group preset | Saved styling for one option group (font, border, spacing...) shared by many module types | A module preset |
+| Component | A design in the Library whose copies on pages stay in sync, with per-copy overrides | A plain Library item |
+| Library item | A saved module, row, section or layout, copied when used (no sync) | A Component, a Theme Builder template |
+| Theme Builder template | Which header, body and footer layouts show where (display conditions) | The layouts themselves, a page |
+| Canvas | Extra content (a popup, an off-canvas area) owned by one page or layout, or global | A page, a template |
+| Page / post | Content with a Divi 5 block tree (or Divi 4 shortcodes: stop) | A layout, a canvas |
+
+**Scope.** "Audit", "check" and "what is wrong" mean read only: no fixes, no drafts. "Fix" covers what was named: a
+mismatch on one module is no licence to change a shared preset or variable, which changes every page using it. Ask
+before widening scope. When the named target does not exist, say so; never build a stand-in.
+
+**Snapshots.** Never guess an id, an address or a value: read it first. An address (`3.2.1.4`) belongs to the read
+that produced it; after any write, read again before using an old address. A first page of results is not
+everything (follow `has_more` and `page`), and a read that says `truncated` or `capped` did not see it all.
+
+**Uncertain outcomes.** A write that timed out, lost its connection or answered something unexpected may still have
+happened. Read the saved state (the page hash, the history row) before anything else, and never send it again blind.
+
+**Honest limits.** A REST read proves what is stored, not what a visitor sees: the look, a hover, whether a popup
+opens. Check those in a browser, or report them as unverified.
+
+**A good sequence:** look at the site (`divi-check`, `design-system`, `tree`), then the reference for the kind of
+change, then one write, then a read that proves it. **The anti-pattern:** writing a module the moment a task names
+one, before reading the page, its presets or the module's options (`catalog.js show`).
+
 ## Prerequisites — required before you can do anything
 
 Do not start building until **all three** are true for the target site. Confirm
@@ -365,6 +401,23 @@ with `url`/`user`/`pass`; `pass` is a WordPress **Application Password**).
 
 10. **Report** the page id + link and what you built. Offer next edits.
 
+## Reading a document without downloading it (plugin >= 2.7.0)
+
+Before an edit, or to answer "which button opens that popup", read on the server. Read-only; any document the user
+may edit (pages, posts, custom items, Theme Builder layouts with `edit_theme_options`, canvases, Library items):
+
+```bash
+node scripts/wp.js <site> tree <id>                    # every block: address, label, #id, .classes, links, targets, hidden, presets + hash
+node scripts/wp.js <site> block-get <id> --at 1.2.1.3  # one block's settings (or --at label:Name / --at #css-id)
+node scripts/wp.js <site> interactions <id>            # triggers -> targets (this doc / own canvas / global), missing, untargeted canvases
+node scripts/wp.js <site> find --q "#get-quote"        # every block whose settings contain it, site-wide, 50 documents a page
+node scripts/wp.js <site> find --block divi/button --types page --page 2
+```
+
+Addresses are those of `blocks.js` and the `divi-*` write abilities, and the hash is the one a write needs. A page
+also shows its Theme Builder header, body and footer: read those layouts by their own ids (`tb-list`). The same reads
+are the abilities `divi-tree`, `divi-block-get`, `divi-interactions` and `divi-find`.
+
 ## Images
 
 Reuse a media URL already in the library when you can. To add a new one:
@@ -428,6 +481,23 @@ footer or body layout exactly as it belongs to a page (same two meta keys, the p
 id is the layout's id), and it only reaches the front end when something in the layout
 being rendered targets an element inside it. A canvas on a header is on every page
 that header serves: get a nod before writing to it.
+
+**Theme Builder popups work on Divi 5.21** (proven 2026-12-24, a quote popup on every blog post; Divi 5.15 to 5.20
+never appended a canvas whose trigger sat in a body layout). The canvas belongs to the layout that holds the button:
+`link-canvas <canvas> <layout id>`, or a canvas Divi created for that layout. Start the overlay section hidden
+(`disabledOn` on every breakpoint, so it never flashes before scripts run) and give the button a click
+`addVisibility` on its `interactionTarget`; the close X and a backdrop row get click `removeVisibility`. Then fix
+the layering once per site: Divi wraps every layout in `.et_builder_inner_content` with `z-index: 1`, which traps a
+fixed popup under the footer and the fixed header. One rule in the site CSS (rule 10: Theme Options), for every
+canvas popup to come:
+```css
+.et_builder_inner_content:has(> .et_pb_section--fixed[class*="et-interaction-target-"][style*="display"]) {
+	z-index: 100001 !important;
+}
+```
+(Divi sets `display` inline while a target is shown.) Check a popup with `wp.js interactions <layout id>`: the
+button's target must be `found_in` the canvas, and the canvas must not be in `untargeted_canvases`. Then test it in a
+browser with real clicks: the X, the backdrop, a click in a form field (must not close it), and a phone width.
 
 ## Speed check before you rely on interactions
 
@@ -878,4 +948,8 @@ per-release checklist are in `references/divi-release-checklist.md`; the version
 - One shared creds file, many sites — always pass the right `<site>`.
 - Prefer draft-first; treat publish, live-page edits, homepage changes, and media
   uploads as visible actions needing a nod from the user.
-- Clean up throwaway/test pages with `delete-page <id> --force`.
+- Clean up throwaway/test pages with `delete-page <id>` (it goes to the trash; rule 11: the user empties it).
+- **Divi's own MCP server (Divi 5.21+)** can run on the same site: plugin 2.7.0 or later is needed, because the 2.4.2
+  canvas-cache clean-up made every Divi MCP canvas change roll back (`divi_mcp_canvas_write_rolled_back`). Its
+  protected changes wait for a click in an approval panel; when a panel does nothing, check the operation's status
+  before preparing it again (a late click on an old panel comes back "invalidated").

@@ -165,6 +165,24 @@ tb-template-restore` switch a Theme Builder template's header, body or footer on
 another layout or back to Divi's own header and footer, with the same guards. All need
 `edit_theme_options`. See [references/divi5-site-settings.md](references/divi5-site-settings.md).
 
+### Reading a Divi document on the server (plugin 2.7.0+)
+
+Learnt from Divi's own MCP server: a phone or an AI client should not have to download a page and parse it to
+answer "which button opens that popup". `wp.js tree <id>` lists every block with its address (the same addresses
+as `blocks.js` and the `divi-*` write abilities), label, CSS id and classes, links, presets, hidden breakpoints and
+interaction ids, plus the hash a write needs. `block-get <id> --at 3.2.1.4` returns one block's settings.
+`interactions <id>` maps triggers to targets, resolved to the document, its own canvases or a global canvas, and
+lists targets found nowhere and canvases nothing points into (Divi leaves those out of the page).
+`find --q "#get-quote" [--block divi/button] [--id N | --types page,et_body_layout]` finds blocks by type or by any
+setting value, in one document or across every Divi document you may edit, 50 documents a page. Read-only, for
+anyone who may edit the document (Theme Builder layouts: `edit_theme_options`); the abilities `divi-tree`,
+`divi-block-get`, `divi-interactions` and `divi-find` call the same code.
+
+From 2.7.0 the plugin also clears the page cache (WP Fastest Cache, WP Rocket, LiteSpeed and the others Divi knows)
+after writes that change many pages: Theme Builder layouts, Theme Options and templates, the design system, the
+site CSS and canvases. Divi's own clear named the layout or canvas, which has no address, so cached pages stayed
+stale until cleared by hand.
+
 ## Quickstart
 
 ```bash
@@ -392,7 +410,7 @@ node scripts/divi-options-live-test.js <site> all --template <id> --confirm go  
 ## Security
 
 - **Found a vulnerability? Report it privately** - see [SECURITY.md](SECURITY.md).
-  Run the latest plugin (**divi5-builder 2.6.0**; the old single-file 1.8.3 and newer already fixed a Contributor-level option read).
+  Run the latest plugin (**divi5-builder 2.7.0**; the old single-file 1.8.3 and newer already fixed a Contributor-level option read).
 - Use the lowest role that works: page building needs an **Editor** Application Password.
 - Never commit `~/.web-creds.txt` or any Application Password.
 - The plugin exposes existing Divi meta keys, the global colour palette and (1.5+)

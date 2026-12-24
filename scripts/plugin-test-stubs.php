@@ -350,6 +350,16 @@ class T_Wpdb {
 			}
 			sort( $out ); return array_slice( $out, 0, (int) $m[3] );
 		}
+		// 2.7.0 divi-find: the Divi documents of some types, oldest first, a page at a time.
+		if ( preg_match( "/^SELECT ID FROM wp_posts WHERE post_type IN \\(([^)]*)\\) AND post_status NOT IN \\('trash','auto-draft','inherit'\\) AND post_content LIKE $q ORDER BY ID ASC LIMIT (\\d+) OFFSET (\\d+)$/", $sql, $m ) ) {
+			$types = array_map( function ( $s ) { return stripslashes( trim( $s, " '" ) ); }, explode( ',', $m[1] ) );
+			$re = $this->like_re( stripslashes( $m[2] ) ); $out = array();
+			foreach ( $GLOBALS['T_posts'] as $id => $p ) {
+				if ( ! in_array( $p->post_type, $types, true ) || in_array( $p->post_status, array( 'trash', 'auto-draft', 'inherit' ), true ) ) { continue; }
+				if ( preg_match( $re, (string) $p->post_content ) ) { $out[] = (int) $id; }
+			}
+			sort( $out ); return array_map( 'strval', array_slice( $out, (int) $m[4], (int) $m[3] ) );
+		}
 		return array();
 	}
 	// ---- the options tables as rows (2.4.1: atomic locks, limits and once-steps). wp_options is T_options (what get_option
@@ -701,7 +711,12 @@ function get_permalink( $id = 0 ) { return 'https://x.example/?p=' . (int) ( is_
 function wp_get_attachment_url( $id ) { $f = get_post_meta( $id, '_wp_attached_file', true ); return '' === $f ? false : 'https://x.example/wp-content/uploads/' . $f; }
 function wp_get_attachment_metadata( $id ) { $m = get_post_meta( $id, '_wp_attachment_metadata', true ); return '' === $m ? false : $m; }
 function get_post_type_object( $t ) { return $GLOBALS['T_post_types'][ $t ] ?? null; }
-function get_post_types( $args = array(), $output = 'names' ) { return 'objects' === $output ? $GLOBALS['T_post_types'] : array_combine( array_keys( $GLOBALS['T_post_types'] ), array_keys( $GLOBALS['T_post_types'] ) ); }
+// As core: $args filters on the type objects' properties (array( 'public' => true ) keeps the public types only).
+function get_post_types( $args = array(), $output = 'names' ) {
+	$all = $GLOBALS['T_post_types'];
+	foreach ( (array) $args as $k => $v ) { $all = array_filter( $all, function ( $o ) use ( $k, $v ) { return isset( $o->$k ) && $o->$k == $v; } ); }
+	return 'objects' === $output ? $all : ( $all ? array_combine( array_keys( $all ), array_keys( $all ) ) : array() );
+}
 function get_taxonomy( $t ) { return $GLOBALS['T_taxonomies'][ $t ] ?? false; }
 // 'the_content' wraps its input, so a hash taken from filtered content cannot equal one taken from the raw content.
 function apply_filters( $tag, $value, ...$args ) {
