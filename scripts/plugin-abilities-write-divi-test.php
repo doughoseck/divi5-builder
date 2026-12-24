@@ -414,7 +414,7 @@ $cNew = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-
 d5b_queue_canvas_followup( $cNew, get_post( $cNew ), false ); d5b_queue_canvas_followup( $pP, get_post( $pP ), true );
 check( 'a NEW canvas (update false) and anything that is not a canvas are not queued', array() === ( $GLOBALS['d5b_canvas_followups'] ?? array() ) );
 // the post's own cache: before 5.21 the hook drops it; with Divi's handler unhooked (a transaction) or on 5.21+ it stays out
-if ( ! class_exists( 'ET_Core_PageResource' ) ) { eval( 'class ET_Core_PageResource { public static function save_post_cb() {} }' ); }
+if ( ! class_exists( 'ET_Core_PageResource' ) ) { eval( 'class ET_Core_PageResource { public static function save_post_cb() {} public static function remove_static_resources( $id, $owner = "core" ) { $GLOBALS["T_static_css"][] = $id; } }' ); }
 $divi_cb = array( 'ET_Core_PageResource', 'save_post_cb' );
 add_action( 'save_post', $divi_cb, 10, 3 );
 t_add_meta( $cS, '_divi_dynamic_assets_canvases_used', array( 'y' ) );
@@ -443,6 +443,10 @@ $bL = t_add_post( array( 'post_type' => 'et_body_layout', 'post_content' => '<!-
 $cT = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) );
 t_add_meta( $cT, '_divi_canvas_parent_post_id', (string) $bL ); t_add_meta( $bL, '_divi_dynamic_assets_canvases_used', array( 'b' ) );
 check( 'a canvas of a Theme Builder layout: the layout loses its canvas cache and every cached page goes (one purge, "")', array( '' ) === $run( array( $cT ) ) && array() === rows_of( $bL, '_divi_dynamic_assets_canvases_used' ) );
+$GLOBALS['T_static_css'] = array(); $run( array( $cS ) );
+check( '2.7.1: a canvas of a page also clears that page\'s Divi static CSS (its new module styles live there)', array( $pP ) === $GLOBALS['T_static_css'], $GLOBALS['T_static_css'] );
+$GLOBALS['T_static_css'] = array(); $run( array( $cT ) );
+check( '2.7.1: a canvas of a Theme Builder layout clears every page\'s Divi static CSS', array( 'all' ) === $GLOBALS['T_static_css'], $GLOBALS['T_static_css'] );
 $cG = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) );
 $pO = t_add_post( array( 'post_type' => 'page' ) ); t_add_meta( $pO, '_divi_dynamic_assets_canvases_used', array( 'g' ) );
 check( 'a global canvas: every post\'s canvas cache goes (it may show anywhere, here a page with no canvas of its own) and every cached page, once', array( '' ) === $run( array( $cG, $cS ) ) && array() === rows_of( $pO, '_divi_dynamic_assets_canvases_used' ) );
@@ -451,8 +455,9 @@ t_add_meta( $cA, '_divi_canvas_parent_context', 'archive:category' ); t_add_meta
 check( 'a canvas of an archive context: every cached page goes, the other posts keep their canvas caches', array( '' ) === $run( array( $cA ) ) && array( array( 'a' ) ) === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) );
 $GLOBALS['T_page_cache'] = array();
 $pQ = t_add_post( array( 'post_type' => 'page' ) );
-d5b_link_canvas( $pQ, $cS );
+$GLOBALS['T_static_css'] = array(); d5b_link_canvas( $pQ, $cS );
 check( 'link-canvas clears the cached copies of the page it now shows on and of the page it left', in_array( $pQ, $GLOBALS['T_page_cache'], true ) && in_array( $pP, $GLOBALS['T_page_cache'], true ) && ! in_array( '', $GLOBALS['T_page_cache'], true ), $GLOBALS['T_page_cache'] );
+check( '2.7.1: link-canvas clears the Divi static CSS of the page it now shows on and of the page it left', in_array( $pQ, $GLOBALS['T_static_css'], true ) && in_array( $pP, $GLOBALS['T_static_css'], true ), $GLOBALS['T_static_css'] );
 $GLOBALS['T_page_cache'] = array(); d5b_link_canvas( $bL, $cS );
 check( 'link-canvas to a Theme Builder layout clears every cached page', in_array( '', $GLOBALS['T_page_cache'], true ) );
 $GLOBALS['T_page_cache'] = array(); d5b_link_canvas( 0, $cS );

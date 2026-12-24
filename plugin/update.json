@@ -1,12 +1,12 @@
 {
   "slug": "divi5-builder",
-  "version": "2.7.0",
-  "tag": "v2026.12.24",
-  "download_url": "https://github.com/doughoseck/divi5-builder/releases/download/v2026.12.24/divi5-builder.zip",
-  "sha256": "dec62c732a3a035c521e19c3d85c2b5ab8274b4500169a9575162e252a41cade",
+  "version": "2.7.1",
+  "tag": "v2026.12.24.2",
+  "download_url": "https://github.com/doughoseck/divi5-builder/releases/download/v2026.12.24.2/divi5-builder.zip",
+  "sha256": "ded0549b474e52d8f67ee5c0e6a8b902dd5e8e0cce123ff8e98b568178987dd4",
   "requires": "6.0",
   "requires_php": "7.4",
   "tested": "7.1",
   "last_updated": "2026-12-24",
-  "changelog_url": "https://github.com/doughoseck/divi5-builder/releases/tag/v2026.12.24"
+  "changelog_url": "https://github.com/doughoseck/divi5-builder/releases/tag/v2026.12.24.2"
 }

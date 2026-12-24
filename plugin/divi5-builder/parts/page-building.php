@@ -1189,11 +1189,14 @@ if ( ! function_exists( 'd5b_tb_write' ) ) {
 		if ( function_exists( 'd5b_purge_page_cache' ) ) {
 			$shared = array( 'et_header_layout', 'et_body_layout', 'et_footer_layout', 'et_template', 'et_pb_layout' );
 			$wide = false;
+			// 2.7.1: and Divi's static CSS of those pages, which must now hold (or drop) the canvas's module styles
+			$css = class_exists( 'ET_Core_PageResource' ) && method_exists( 'ET_Core_PageResource', 'remove_static_resources' );
 			foreach ( array_filter( array_unique( array( $page_id, (int) $previous ) ) ) as $pid ) {
 				$po = get_post( $pid );
-				if ( $po && in_array( (string) $po->post_type, $shared, true ) ) { $wide = true; } elseif ( $po ) { d5b_purge_page_cache( $pid ); }
+				if ( $po && in_array( (string) $po->post_type, $shared, true ) ) { $wide = true; }
+				elseif ( $po ) { if ( $css ) { ET_Core_PageResource::remove_static_resources( $pid, 'all' ); } d5b_purge_page_cache( $pid ); }
 			}
-			if ( $wide ) { d5b_purge_page_cache( 0 ); }
+			if ( $wide ) { if ( $css ) { ET_Core_PageResource::remove_static_resources( 'all', 'all' ); } d5b_purge_page_cache( 0 ); }
 		}
 		return array( 'ok' => true, 'canvas_id' => $canvas_id, 'page_id' => $page_id, 'canvas_uuid' => $uuid );
 	}
@@ -1278,8 +1281,19 @@ if ( ! function_exists( 'd5b_forget_divi_canvas_cache' ) ) {
 				$all = true;
 			}
 		}
-		if ( $all ) { d5b_purge_page_cache( 0 ); return; }
-		foreach ( array_keys( $pages ) as $pid ) { d5b_purge_page_cache( $pid ); }
+		// 2.7.1: Divi's static CSS file of the page (or of every page) goes too. Divi writes the canvas's module styles into
+		// the page's own CSS file; its save handler only clears the canvas's file, so new popup styles did not show
+		// until someone cleared Divi's CSS by hand (seen 2026-12-24 restyling a Theme Builder body popup).
+		$css = class_exists( 'ET_Core_PageResource' ) && method_exists( 'ET_Core_PageResource', 'remove_static_resources' );
+		if ( $all ) {
+			if ( $css ) { ET_Core_PageResource::remove_static_resources( 'all', 'all' ); }
+			d5b_purge_page_cache( 0 );
+			return;
+		}
+		foreach ( array_keys( $pages ) as $pid ) {
+			if ( $css ) { ET_Core_PageResource::remove_static_resources( $pid, 'all' ); }
+			d5b_purge_page_cache( $pid );
+		}
 	}
 	/** save_post: any post that holds Divi 5 blocks (pages, posts, layouts, canvases) loses its own canvas cache on every save (before Divi 5.21). */
 	function d5b_forget_divi_canvas_cache_on_save( $post_id, $post = null ): void {
