@@ -36,8 +36,8 @@
  *   node wp.js <site> tree <id> [--json]           # every block: address, label, #id, .classes, links, targets, hidden, presets + hash
  *   node wp.js <site> block-get <id> --at A        # one block's settings (A = 3.2.1.4, label:Name or #css-id)
  *   node wp.js <site> interactions <id>            # who opens what: triggers, targets resolved to this doc/canvases, missing, untargeted
- *   node wp.js <site> find [--q TEXT] [--block divi/button,...] [--id N] [--types page,et_body_layout] [--page N] [--json]
- *                                                  # blocks whose type/settings match, one doc or site-wide (50 docs a page)
+ *   node wp.js <site> find [--q TEXT] [--block divi/button,...] [--id N] [--types page,et_body_layout] [--after ID] [--json]
+ *                                                  # blocks whose type/settings match, one doc or site-wide (50 docs a call; --after = next_after)
  *   --- Theme Builder (needs divi5-builder-rest.php >= 1.5; see SKILL.md) ---
  *   node wp.js <site> plugin-version               # which divi5-builder plugin version is installed
  *   node wp.js <site> status                       # the plugin's status route: version, which switches are on (read-only)
@@ -286,7 +286,7 @@ function flags(argv) {
 }
 
 // Plugin >= 2.7.0: GET divi5-builder/v1/divi-read/<route>. params: id (tree, block, interactions; one document), at (block),
-// q / block / id / types / page (find). raw = print the JSON answer; else a readable listing (tree, find).
+// q / block / id / types / after (find). raw = print the JSON answer; else a readable listing (tree, find).
 async function diviRead(c, route, params, raw) {
   const q = new URLSearchParams();
   if (route !== 'find') { if (!params.id || !/^\d+$/.test(String(params.id))) die(`${route === 'block' ? 'block-get' : route} needs <id>`); }
@@ -306,8 +306,9 @@ async function diviRead(c, route, params, raw) {
   for (const d of r.documents || []) {
     console.log(`#${d.post_id} ${d.type} "${d.title}"  hash ${d.hash}`);
     for (const h of d.hits) console.log(`   ${h.address}  ${h.block}${h.label ? ` "${h.label}"` : ''}${(h.matches || []).map((m) => `\n        ${m.path} = ${m.value}`).join('')}`);
+    if (d.truncated) console.log('   (more blocks match in this document: read it with --id)');
   }
-  console.log(`${(r.documents || []).length} document(s)${r.has_more ? `; more: --page ${(r.page || 1) + 1}` : ''}${r.skipped ? `; ${r.skipped} skipped (not yours to edit, too big or unparseable)` : ''}${r.capped ? '; ' + r.note : ''}`);
+  console.log(`${(r.documents || []).length} document(s)${r.has_more ? `; more: --after ${r.next_after}` : ''}${r.skipped ? `; ${r.skipped} skipped (not yours to edit, too big or unparseable)` : ''}${r.capped ? '; ' + r.note : ''}`);
 }
 
 // Refuse options a command does not read (a typo such as `update-page --file x` used to be ignored without a word,
@@ -819,7 +820,7 @@ function checkFlags(cmd, f) {
     }
     case 'find': {
       if (!f.q && !f.block) die('find needs --q TEXT and/or --block divi/xxx[,divi/yyy]');
-      await diviRead(c, 'find', { q: f.q, block: f.block, id: f.id, types: f.types, page: f.page }, f.json);
+      await diviRead(c, 'find', { q: f.q, block: f.block, id: f.id, types: f.types, after: f.after }, f.json);
       break;
     }
     case 'postinfo': {

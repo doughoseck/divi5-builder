@@ -1170,6 +1170,8 @@ if ( ! function_exists( 'd5b_tb_write' ) ) {
 			delete_post_meta( $canvas_id, '_divi_canvas_parent_post_id' );
 			delete_post_meta( $canvas_id, '_divi_canvas_parent_context' );
 			d5b_forget_divi_canvas_cache( $previous );
+			// 2.7.0: a global canvas may show on any page: every cached page goes.
+			if ( function_exists( 'd5b_purge_page_cache' ) ) { d5b_purge_page_cache( 0 ); }
 			return array( 'ok' => true, 'canvas_id' => $canvas_id, 'page_id' => 0, 'global' => true, 'canvas_uuid' => $uuid );
 		}
 		update_post_meta( $canvas_id, '_divi_canvas_parent_post_id', (string) $page_id );
@@ -1182,6 +1184,17 @@ if ( ! function_exists( 'd5b_tb_write' ) ) {
 		// (2.4.2, seen 2026-11-03: a canvas linked over REST stayed out of the page until that cache went).
 		d5b_forget_divi_canvas_cache( $page_id );
 		if ( $previous && $previous !== $page_id ) { d5b_forget_divi_canvas_cache( $previous ); }
+		// 2.7.0: the cached copies of the page it now shows on and of the page it left (a Theme Builder layout or Library
+		// item shows on many pages: every cached page).
+		if ( function_exists( 'd5b_purge_page_cache' ) ) {
+			$shared = array( 'et_header_layout', 'et_body_layout', 'et_footer_layout', 'et_template', 'et_pb_layout' );
+			$wide = false;
+			foreach ( array_filter( array_unique( array( $page_id, (int) $previous ) ) ) as $pid ) {
+				$po = get_post( $pid );
+				if ( $po && in_array( (string) $po->post_type, $shared, true ) ) { $wide = true; } elseif ( $po ) { d5b_purge_page_cache( $pid ); }
+			}
+			if ( $wide ) { d5b_purge_page_cache( 0 ); }
+		}
 		return array( 'ok' => true, 'canvas_id' => $canvas_id, 'page_id' => $page_id, 'canvas_uuid' => $uuid );
 	}
 }
@@ -1227,26 +1240,53 @@ if ( ! function_exists( 'd5b_forget_divi_canvas_cache' ) ) {
 		return true;
 	}
 	/**
-	 * save_post of a canvas (any writer): clear the cached pages it shows on. A canvas of a page or post: that page;
-	 * of a Theme Builder layout, a Library item or global (no parent): everything. Never inside a Divi transaction.
+	 * save_post of an EXISTING canvas (any writer, Divi's own included): note it, and at the end of the request (after
+	 * any Divi transaction has committed, so nothing is written or purged inside one) clear what shows it. A new canvas is
+	 * skipped: nothing can show it until it is linked, and link-canvas clears then.
 	 */
-	function d5b_purge_after_canvas_save( $post_id, $post = null ): void {
+	function d5b_queue_canvas_followup( $post_id, $post = null, $update = true ): void {
 		$post = $post ?: get_post( $post_id );
-		if ( ! $post || 'et_pb_canvas' !== $post->post_type || d5b_divi_transaction_running() ) { return; }
-		$parent = (int) get_post_meta( $post_id, '_divi_canvas_parent_post_id', true );
-		$pobj   = $parent > 0 ? get_post( $parent ) : null;
-		$ptype  = $pobj ? (string) $pobj->post_type : '';
-		$shared = array( 'et_header_layout', 'et_body_layout', 'et_footer_layout', 'et_template', 'et_pb_layout' );
-		d5b_purge_page_cache( ( '' !== $ptype && ! in_array( $ptype, $shared, true ) ) ? $parent : 0 );
+		if ( ! $post || 'et_pb_canvas' !== $post->post_type || ! $update ) { return; }
+		if ( empty( $GLOBALS['d5b_canvas_followups'] ) ) {
+			$GLOBALS['d5b_canvas_followups'] = array();
+			add_action( 'shutdown', 'd5b_canvas_followups_run' );
+		}
+		$GLOBALS['d5b_canvas_followups'][ (int) $post_id ] = true;
 	}
-	/** save_post: any post that holds Divi 5 blocks (pages, posts, layouts, canvases) loses the cache on every save. */
+	/**
+	 * The queued canvases, read again now: a canvas of a page or post drops that page's canvas cache (Divi 5.21's own
+	 * save handler only drops the canvas's own; the page's cache holds the canvas content and is read blindly) and clears
+	 * that page from the page cache; a canvas of a Theme Builder layout or Library item drops the layout's cache and clears
+	 * every page; a global canvas drops every post's canvas cache (it may show anywhere) and clears every page; a canvas of
+	 * an archive context clears every page.
+	 */
+	function d5b_canvas_followups_run(): void {
+		$ids = array_keys( (array) ( $GLOBALS['d5b_canvas_followups'] ?? array() ) );
+		$GLOBALS['d5b_canvas_followups'] = array();
+		$shared = array( 'et_header_layout', 'et_body_layout', 'et_footer_layout', 'et_template', 'et_pb_layout' );
+		$all = false; $pages = array();
+		foreach ( $ids as $id ) {
+			$parent = (int) get_post_meta( $id, '_divi_canvas_parent_post_id', true );
+			if ( $parent > 0 ) {
+				d5b_forget_divi_canvas_cache( $parent );
+				$pobj = get_post( $parent );
+				if ( $pobj && ! in_array( (string) $pobj->post_type, $shared, true ) ) { $pages[ $parent ] = true; } else { $all = true; }
+			} elseif ( '' !== (string) get_post_meta( $id, '_divi_canvas_parent_context', true ) ) {
+				$all = true;
+			} else {
+				if ( function_exists( 'delete_post_meta_by_key' ) ) { delete_post_meta_by_key( '_divi_dynamic_assets_canvases_used' ); }
+				$all = true;
+			}
+		}
+		if ( $all ) { d5b_purge_page_cache( 0 ); return; }
+		foreach ( array_keys( $pages ) as $pid ) { d5b_purge_page_cache( $pid ); }
+	}
+	/** save_post: any post that holds Divi 5 blocks (pages, posts, layouts, canvases) loses its own canvas cache on every save (before Divi 5.21). */
 	function d5b_forget_divi_canvas_cache_on_save( $post_id, $post = null ): void {
 		if ( d5b_divi_handles_canvas_cache() ) { return; }
 		$post = $post ?: get_post( $post_id );
 		if ( ! $post || 'revision' === $post->post_type || false === strpos( (string) $post->post_content, 'wp:divi/' ) ) { return; }
 		d5b_forget_divi_canvas_cache( $post_id );
-		// A canvas saved: its parent renders it, so the parent's cache goes too.
-		if ( 'et_pb_canvas' === $post->post_type ) { d5b_forget_divi_canvas_cache( (int) get_post_meta( $post_id, '_divi_canvas_parent_post_id', true ) ); }
 	}
 }
 

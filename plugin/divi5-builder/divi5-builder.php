@@ -96,12 +96,12 @@ add_action( 'rest_api_init', 'd5b_gate', 99 );
 
 // 2.4.2: every save of a post that holds Divi 5 blocks drops Divi's per-post canvas cache, which only the builder's own
 // save cleared before (a popup canvas linked or edited over REST stayed out of the page until then).
-// 2.6.1/2.7.0: stays out when Divi looks after that cache itself (5.21+, or inside a Divi MCP transaction); a canvas save
-// also clears the cached pages it shows on (Divi's own clear names the canvas id, which has no URL).
-add_action( 'save_post', function ( $post_id, $post = null ) {
+// 2.7.0: the post's own cache is left to Divi 5.21+ (and to a running Divi MCP transaction); a save of an existing canvas
+// is queued, and at shutdown (after any Divi transaction) the page it shows on loses its canvas cache and its cached copy.
+add_action( 'save_post', function ( $post_id, $post = null, $update = true ) {
 	if ( function_exists( 'd5b_forget_divi_canvas_cache_on_save' ) ) { d5b_forget_divi_canvas_cache_on_save( $post_id, $post ); }
-	if ( function_exists( 'd5b_purge_after_canvas_save' ) ) { d5b_purge_after_canvas_save( $post_id, $post ); }
-}, 20, 2 );
+	if ( function_exists( 'd5b_queue_canvas_followup' ) ) { d5b_queue_canvas_followup( $post_id, $post, $update ); }
+}, 20, 3 );
 
 // AI abilities (WordPress 6.9+ Abilities API). Both callbacks do nothing without the API, while the master switch is
 // off, or for a category whose switch is off.

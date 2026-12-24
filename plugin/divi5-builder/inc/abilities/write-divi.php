@@ -65,6 +65,9 @@ if ( ! function_exists( 'd5b_wd_target' ) ) {
 		} elseif ( ! current_user_can( 'edit_post', $id ) ) {
 			// An item the caller may read is not_allowed; one they may not even read looks missing.
 			return ( ! $own && current_user_can( 'read_post', $id ) ) ? new WP_Error( 'not_allowed', 'You may not change this item.' ) : new WP_Error( 'not_found', 'No item with that id.' );
+		} elseif ( 'et_pb_canvas' === $type && function_exists( 'd5b_dr_can_read' ) && ! d5b_dr_can_read( $p ) ) {
+			// 2.7.0: a canvas needs what its owner needs (a Theme Builder layout's canvas: edit_theme_options), as in Divi.
+			return new WP_Error( 'not_allowed', 'This canvas belongs to a page or layout you may not change.' );
 		}
 		if ( $html && ! current_user_can( 'unfiltered_html' ) ) {
 			return new WP_Error( 'needs_unfiltered_html', 'Divi content needs the unfiltered_html capability (an administrator or editor on a single site). Without it WordPress would strip parts of the block data.' );

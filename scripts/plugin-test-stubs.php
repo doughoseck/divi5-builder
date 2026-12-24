@@ -350,15 +350,17 @@ class T_Wpdb {
 			}
 			sort( $out ); return array_slice( $out, 0, (int) $m[3] );
 		}
-		// 2.7.0 divi-find: the Divi documents of some types, oldest first, a page at a time.
-		if ( preg_match( "/^SELECT ID FROM wp_posts WHERE post_type IN \\(([^)]*)\\) AND post_status NOT IN \\('trash','auto-draft','inherit'\\) AND post_content LIKE $q ORDER BY ID ASC LIMIT (\\d+) OFFSET (\\d+)$/", $sql, $m ) ) {
+		// 2.7.0 divi-find: the Divi documents of some types (and, for a plain q, holding q), in id order after a cursor.
+		if ( preg_match( "/^SELECT ID FROM wp_posts WHERE post_type IN \\(([^)]*)\\) AND post_status NOT IN \\('trash','auto-draft','inherit'\\) AND post_content LIKE $q(?: AND post_content LIKE $q)? AND ID > (\\d+) ORDER BY ID ASC LIMIT (\\d+)$/", $sql, $m ) ) {
 			$types = array_map( function ( $s ) { return stripslashes( trim( $s, " '" ) ); }, explode( ',', $m[1] ) );
-			$re = $this->like_re( stripslashes( $m[2] ) ); $out = array();
+			$res = array( $this->like_re( stripslashes( $m[2] ) ) ); if ( '' !== $m[3] ) { $res[] = $this->like_re( stripslashes( $m[3] ) ); }
+			$out = array();
 			foreach ( $GLOBALS['T_posts'] as $id => $p ) {
-				if ( ! in_array( $p->post_type, $types, true ) || in_array( $p->post_status, array( 'trash', 'auto-draft', 'inherit' ), true ) ) { continue; }
-				if ( preg_match( $re, (string) $p->post_content ) ) { $out[] = (int) $id; }
+				if ( (int) $id <= (int) $m[4] || ! in_array( $p->post_type, $types, true ) || in_array( $p->post_status, array( 'trash', 'auto-draft', 'inherit' ), true ) ) { continue; }
+				$all = true; foreach ( $res as $re ) { if ( ! preg_match( $re, (string) $p->post_content ) ) { $all = false; } }
+				if ( $all ) { $out[] = (int) $id; }
 			}
-			sort( $out ); return array_map( 'strval', array_slice( $out, (int) $m[4], (int) $m[3] ) );
+			sort( $out ); return array_map( 'strval', array_slice( $out, 0, (int) $m[5] ) );
 		}
 		return array();
 	}

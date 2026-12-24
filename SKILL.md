@@ -205,7 +205,7 @@ before widening scope. When the named target does not exist, say so; never build
 
 **Snapshots.** Never guess an id, an address or a value: read it first. An address (`3.2.1.4`) belongs to the read
 that produced it; after any write, read again before using an old address. A first page of results is not
-everything (follow `has_more` and `page`), and a read that says `truncated` or `capped` did not see it all.
+everything (follow `has_more` with the cursor it gives, such as `next_after`), and a read that says `truncated` or `capped` did not see it all.
 
 **Uncertain outcomes.** A write that timed out, lost its connection or answered something unexpected may still have
 happened. Read the saved state (the page hash, the history row) before anything else, and never send it again blind.
@@ -410,8 +410,8 @@ may edit (pages, posts, custom items, Theme Builder layouts with `edit_theme_opt
 node scripts/wp.js <site> tree <id>                    # every block: address, label, #id, .classes, links, targets, hidden, presets + hash
 node scripts/wp.js <site> block-get <id> --at 1.2.1.3  # one block's settings (or --at label:Name / --at #css-id)
 node scripts/wp.js <site> interactions <id>            # triggers -> targets (this doc / own canvas / global), missing, untargeted canvases
-node scripts/wp.js <site> find --q "#get-quote"        # every block whose settings contain it, site-wide, 50 documents a page
-node scripts/wp.js <site> find --block divi/button --types page --page 2
+node scripts/wp.js <site> find --q "#get-quote"        # every block whose settings contain it, site-wide, 50 documents a call
+node scripts/wp.js <site> find --block divi/button --types page --after 1234   # continue after the next_after a call printed
 ```
 
 Addresses are those of `blocks.js` and the `divi-*` write abilities, and the hash is the one a write needs. A page

@@ -184,7 +184,7 @@ interaction ids, plus the hash a write needs. `block-get <id> --at 3.2.1.4` retu
 `interactions <id>` maps triggers to targets, resolved to the document, its own canvases or a global canvas, and
 lists targets found nowhere and canvases nothing points into (Divi leaves those out of the page).
 `find --q "#get-quote" [--block divi/button] [--id N | --types page,et_body_layout]` finds blocks by type or by any
-setting value, in one document or across every Divi document you may edit, 50 documents a page. Read-only, for
+setting value, in one document or across every Divi document you may edit, 50 documents a call (continue with `--after` the id it prints). Read-only, for
 anyone who may edit the document (Theme Builder layouts: `edit_theme_options`); the abilities `divi-tree`,
 `divi-block-get`, `divi-interactions` and `divi-find` call the same code.
 

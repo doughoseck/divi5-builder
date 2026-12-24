@@ -14,11 +14,26 @@
 $dir = getenv( 'D5B_PLUGIN_DIR' ) ?: __DIR__ . '/../plugin/divi5-builder';
 define( 'D5B_VERSION', '2.7.0' );
 require __DIR__ . '/plugin-test-stubs.php';
+// As core's get_posts for what divi-read asks: post_type, post_status, numberposts, newest first, and meta_query clauses
+// key = value, key EXISTS / NOT EXISTS (relation AND).
 function get_posts( $a ) {
 	$types = (array) $a['post_type']; $st = (array) $a['post_status']; $rows = array();
-	foreach ( $GLOBALS['T_posts'] as $p ) { if ( in_array( $p->post_type, $types, true ) && in_array( $p->post_status, $st, true ) ) { $rows[] = $p; } }
+	$GLOBALS['T_get_posts'][] = $a;
+	foreach ( $GLOBALS['T_posts'] as $p ) {
+		if ( ! in_array( $p->post_type, $types, true ) || ! in_array( $p->post_status, $st, true ) ) { continue; }
+		$ok = true;
+		foreach ( (array) ( $a['meta_query'] ?? array() ) as $k => $cl ) {
+			if ( 'relation' === $k || ! is_array( $cl ) ) { continue; }
+			$vals = $GLOBALS['T_meta'][ (int) $p->ID ][ $cl['key'] ] ?? array();
+			$cmp = $cl['compare'] ?? ( array_key_exists( 'value', $cl ) ? '=' : 'EXISTS' );
+			if ( 'NOT EXISTS' === $cmp ) { $ok = $ok && ! $vals; }
+			elseif ( 'EXISTS' === $cmp ) { $ok = $ok && (bool) $vals; }
+			else { $ok = $ok && in_array( (string) $cl['value'], array_map( 'strval', $vals ), true ); }
+		}
+		if ( $ok ) { $rows[] = $p; }
+	}
 	usort( $rows, function ( $x, $y ) { return $y->ID <=> $x->ID; } );
-	return $rows;
+	return array_slice( $rows, 0, (int) ( $a['numberposts'] ?? 5 ) );
 }
 function metadata_exists( $t, $id, $k ) { return isset( $GLOBALS['T_meta'][ (int) $id ][ $k ] ); }
 function maybe_unserialize( $v ) { return $v; }
@@ -144,6 +159,21 @@ check( 'canvases: the two own ones and the global one, never another page\'s; ea
 	&& array( 'popA' ) === $cvs[ $cv ]['targets'] && 'uuid-a' === $cvs[ $cv ]['canvas_id'] && true === $cvs[ $cg ]['global'] && false === $cvs[ $cv ]['global'] && md5( get_post( $cv )->post_content ) === $cvs[ $cv ]['hash'], $m['canvases'] );
 check( 'the own canvas nothing points into is untargeted (Divi leaves it out of the page); a global one is never listed there', array( $cu ) === $m['untargeted_canvases'] );
 check( 'the route answers what the function does', route( 'GET divi5-builder/v1/divi-read/interactions', array( 'id' => $pg ) ) === $m );
+// the review's canvas findings: an archive canvas is not global; 201 newer canvases elsewhere do not hide an own one
+$ca = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => page_doc( array( blk( 'divi/section', array( 'module' => array( 'decoration' => array( 'interactionTarget' => 'arch' ) ) ) ) ) ) ) );
+t_add_meta( $ca, '_divi_canvas_parent_context', 'archive:category' );
+for ( $i = 0; $i < 201; $i++ ) { $x = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => page_doc( array() ) ) ); t_add_meta( $x, '_divi_canvas_parent_post_id', (string) $other ); }
+$m2 = d5b_dr_interactions( $pg );
+$ids2 = array_column( $m2['canvases'], 'canvas_post_id' );
+check( 'an archive canvas is neither own nor global here; 201 newer canvases of another page do not push the own one out', ! in_array( $ca, $ids2, true ) && in_array( $cv, $ids2, true ) && in_array( $cg, $ids2, true ) && array( 'ghost' ) === $m2['missing'], array( $ids2, $m2['missing'] ) );
+// a canvas needs what its owner needs: an editor without edit_theme_options cannot read a Theme Builder layout's canvas
+$lay = t_add_post( array( 'post_type' => 'et_body_layout', 'post_content' => $PAGE ) );
+$lc  = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => $PAGE ) ); t_add_meta( $lc, '_divi_canvas_parent_post_id', (string) $lay );
+t_set_caps( EDITOR );
+check( 'an editor cannot read a Theme Builder layout\'s canvas or an archive canvas (not_found), but can read a page\'s canvas', 'not_found' === code( d5b_dr_tree( $lc ) ) && 'not_found' === code( d5b_dr_tree( $ca ) ) && is_array( d5b_dr_tree( $cv ) ) );
+check( 'site-wide find does not show that canvas to the editor either', ! in_array( $lc, array_column( d5b_dr_find( array( 'q' => '#get-quote', 'types' => array( 'et_pb_canvas' ) ) )['documents'], 'post_id' ), true ) );
+t_set_caps( ADMIN );
+check( 'an administrator reads both', is_array( d5b_dr_tree( $lc ) ) && is_array( d5b_dr_tree( $ca ) ) );
 
 // =====================================================================================================
 echo "find\n";
@@ -170,16 +200,46 @@ check( 'types narrows the scan', array( $tbl ) === array_column( d5b_dr_find( ar
 check( 'types that are not Divi document types: invalid_input', 'invalid_input' === code( d5b_dr_find( array( 'q' => 'x', 'types' => array( 'attachment', 'nope' ) ) ) ) );
 t_set_caps( EDITOR );
 $se = d5b_dr_find( array( 'q' => '#get-quote' ) );
-check( 'an editor without edit_theme_options: the layout is skipped (counted, not shown)', array( $pg, $cnv ) === array_column( $se['documents'], 'post_id' ) && 1 === $se['skipped'] );
+check( 'an editor without edit_theme_options: the layout is passed over, neither shown nor counted (skipped counts only documents the caller may read)', array( $pg, $cnv ) === array_column( $se['documents'], 'post_id' ) && 0 === $se['skipped'] );
 t_set_caps( ADMIN );
 for ( $i = 0; $i < 55; $i++ ) { t_add_post( array( 'post_type' => 'page', 'post_content' => $PAGE ) ); }
+// a plain q is filtered by the database, so the page without it is not even read: 50 documents a call, all holding q
 $p1 = d5b_dr_find( array( 'q' => '#get-quote', 'types' => array( 'page' ) ) );
-$p2 = d5b_dr_find( array( 'q' => '#get-quote', 'types' => array( 'page' ), 'page' => 2 ) );
-check( 'paging: 50 documents scanned a page (one of them has no match), has_more on the first, the rest on the second, no overlap, all 56 found', 49 === count( $p1['documents'] ) && true === $p1['has_more'] && false === $p2['has_more'] && 7 === count( $p2['documents'] ) && array() === array_intersect( array_column( $p1['documents'], 'post_id' ), array_column( $p2['documents'], 'post_id' ) ), array( count( $p1['documents'] ), $p1['has_more'], count( $p2['documents'] ) ) );
-$cap = d5b_dr_find( array( 'block' => array( 'divi/section', 'divi/row', 'divi/column', 'divi/button', 'divi/text' ), 'types' => array( 'page' ) ) );
+$p2 = d5b_dr_find( array( 'q' => '#get-quote', 'types' => array( 'page' ), 'after' => $p1['next_after'] ) );
+check( 'paging by cursor: 50 documents a call, has_more and next_after on the first, the rest after it, no overlap, all 56 found', 50 === count( $p1['documents'] ) && true === $p1['has_more'] && false === $p2['has_more'] && 6 === count( $p2['documents'] ) && array() === array_intersect( array_column( $p1['documents'], 'post_id' ), array_column( $p2['documents'], 'post_id' ) ), array( count( $p1['documents'] ), $p1['has_more'], count( $p2['documents'] ) ) );
+$blocks = array( 'divi/section', 'divi/row', 'divi/column', 'divi/button', 'divi/text' );
+$cap = d5b_dr_find( array( 'block' => $blocks, 'types' => array( 'page' ) ) );
 $hits = array_sum( array_map( function ( $d ) { return count( $d['hits'] ); }, $cap['documents'] ) );
-check( 'at most 200 matches a page, 20 per document, and capped is said', 200 === $hits && true === ( $cap['capped'] ?? null ) && max( array_map( function ( $d ) { return count( $d['hits'] ); }, $cap['documents'] ) ) <= 20, array( $hits ) );
-check( 'the route takes comma lists for block and types and answers what the function does', route( 'GET divi5-builder/v1/divi-read/find', array( 'q' => '#get-quote', 'block' => 'divi/button,divi/text', 'types' => 'et_body_layout' ) ) === d5b_dr_find( array( 'q' => '#get-quote', 'block' => array( 'divi/button', 'divi/text' ), 'types' => array( 'et_body_layout' ) ) ) );
+check( 'at most 200 matches a call, capped is said, and so is has_more (the rest of that batch is still to read)', 200 === $hits && true === ( $cap['capped'] ?? null ) && true === $cap['has_more'], array( $hits, $cap['has_more'] ) );
+// follow next_after to the end: every page document is visited exactly once (the review: 60 docs, only 20 visited)
+$seen = array(); $after = 0; $calls = 0;
+do { $r = d5b_dr_find( array( 'block' => $blocks, 'types' => array( 'page' ), 'after' => $after ) ); foreach ( $r['documents'] as $d ) { $seen[] = $d['post_id']; } $after = $r['next_after']; $calls++; } while ( $r['has_more'] && $calls < 50 );
+$pages_with = array_values( array_filter( array_keys( $GLOBALS['T_posts'] ), function ( $i ) { $p = $GLOBALS['T_posts'][ $i ]; return 'page' === $p->post_type && 'publish' === $p->post_status && false !== strpos( $p->post_content, 'wp:divi/' ); } ) );
+check( 'following next_after visits every matching document exactly once, even when calls stop at the 200 cap', $pages_with === $seen, array( count( $pages_with ), count( $seen ) ) );
+$t25 = t_add_post( array( 'post_type' => 'page', 'post_content' => page_doc( array( str_repeat( '<!-- wp:divi/section {} --><!-- /wp:divi/section -->', 25 ) ) ) ) );
+$one = d5b_dr_find( array( 'block' => array( 'divi/section' ), 'types' => array( 'page' ), 'after' => $t25 - 1 ) );
+check( 'site-wide a document with more than 20 matching blocks gives 20 and says truncated', 20 === count( $one['documents'][0]['hits'] ?? array() ) && true === ( $one['documents'][0]['truncated'] ?? null ), $one['documents'][0] ?? null );
+check( 'the route takes comma lists for block and types and the cursor, and answers what the function does', route( 'GET divi5-builder/v1/divi-read/find', array( 'q' => '#get-quote', 'block' => 'divi/button,divi/text', 'types' => 'et_body_layout', 'after' => 0 ) ) === d5b_dr_find( array( 'q' => '#get-quote', 'block' => array( 'divi/button', 'divi/text' ), 'types' => array( 'et_body_layout' ), 'after' => 0 ) ) );
+// "--" is stored as \u002d\u002d: such a q must not be filtered as plain text (the review: 1 hit with id, 0 site-wide)
+$dd = t_add_post( array( 'post_type' => 'page', 'post_content' => page_doc( array( blk( 'divi/text', array( 'content' => array( 'innerContent' => array( 'desktop' => array( 'value' => 'var(--brand-red)' ) ) ) ) ) ) ) ) );
+$GLOBALS['T_posts'][ $dd ]->post_content = str_replace( '--brand', '\u002d\u002dbrand', $GLOBALS['T_posts'][ $dd ]->post_content );
+check( 'a q containing "--" is found site-wide although it is stored as \\u002d\\u002d', in_array( $dd, array_column( d5b_dr_find( array( 'q' => '--brand-red', 'types' => array( 'page' ), 'after' => $dd - 1 ) )['documents'], 'post_id' ), true ) );
+// a long multi-byte value is cut on whole characters (valid UTF-8, json_encode works)
+$mb = t_add_post( array( 'post_type' => 'page', 'post_content' => page_doc( array( blk( 'divi/text', array( 'content' => array( 'innerContent' => array( 'desktop' => array( 'value' => str_repeat( 'é€', 200 ) . 'xneedle' . str_repeat( 'ü😀', 200 ) ) ) ) ) ) ) ) ) );
+$fm = d5b_dr_find( array( 'q' => 'needle', 'id' => $mb ) );
+$v = $fm['documents'][0]['hits'][0]['matches'][0]['value'] ?? '';
+check( 'an excerpt of a multi-byte value is valid UTF-8 and holds the match', '' !== $v && false !== strpos( $v, 'needle' ) && 1 === preg_match( '//u', $v ) && false !== json_encode( $fm ), strlen( $v ) );
+ini_set( 'pcre.backtrack_limit', '20000000' ); // the stand-in LIKE is a regex; MySQL has no such limit
+$big = t_add_post( array( 'post_type' => 'page', 'post_content' => page_doc( array( blk( 'divi/text', array( 'content' => array( 'innerContent' => array( 'desktop' => array( 'value' => 'bigneedle ' . str_repeat( 'a', 1100000 ) ) ) ) ) ) ) ) ) );
+$fb = d5b_dr_find( array( 'q' => 'bigneedle', 'types' => array( 'page' ), 'after' => $big - 1 ) );
+check( 'site-wide, a document over 1 MB is not parsed and is counted in skipped (read it with id instead)', array() === $fb['documents'] && 1 === $fb['skipped'] && 1 === count( d5b_dr_find( array( 'q' => 'bigneedle', 'id' => $big ) )['documents'][0]['hits'] ) );
+// odd input: arrays where text is expected are refused or ignored, never a PHP warning
+$warn = array(); set_error_handler( function ( $no, $str ) use ( &$warn ) { $warn[] = $str; return true; } );
+$a1 = d5b_dr_find( array( 'q' => array( 'x' ) ) );
+$a2 = d5b_dr_find( array( 'block' => array( array( 'divi/text' ) ), 'q' => 'x', 'types' => array( array( 'page' ) ) ) );
+$a3 = d5b_dr_block( $pg, array( '1' ) );
+restore_error_handler();
+check( 'arrays for q, block items, types items and at: invalid_input, and not one PHP warning', 'invalid_input' === code( $a1 ) && 'invalid_input' === code( $a2 ) && 'invalid_input' === code( $a3 ) && array() === $warn, array( code( $a1 ), code( $a2 ), code( $a3 ), $warn ) );
 
 // =====================================================================================================
 echo "abilities\n";
