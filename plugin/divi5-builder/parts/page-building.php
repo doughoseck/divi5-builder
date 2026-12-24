@@ -191,11 +191,18 @@ if ( ! function_exists( 'd5b_ds_can' ) ) {
 	function d5b_ds_write( $store, $value, $expected = null ) {
 		$cls = d5b_ds_class( 'presets' === $store ? 'preset' : 'data' );
 		if ( ! $cls ) { return d5b_ds_err( 'no_divi5', 'Divi 5 is not available on this site', 501 ); }
-		if ( 'variables' === $store ) { return d5b_ds_set_variables( $cls, $value, $expected ); }
+		if ( 'variables' === $store ) {
+			$v = d5b_ds_set_variables( $cls, $value, $expected );
+			if ( ! is_wp_error( $v ) && function_exists( 'd5b_purge_page_cache' ) ) { d5b_purge_page_cache( 0 ); }
+			return $v;
+		}
 		if ( 'presets' === $store ) { $r = $cls::save_data( $value ); }
 		elseif ( 'colors' === $store ) { $r = $cls::set_global_colors( $value ); }
 		else { return d5b_ds_err( 'bad_store', 'store must be one of: presets, variables, colors' ); }
-		return is_wp_error( $r ) ? d5b_ds_divi_err( $r ) : true;
+		if ( is_wp_error( $r ) ) { return d5b_ds_divi_err( $r ); }
+		// 2.7.0: colours and presets show on every page: clear the cached pages (Divi clears its own CSS).
+		if ( function_exists( 'd5b_purge_page_cache' ) ) { d5b_purge_page_cache( 0 ); }
+		return true;
 	}
 
 	// A WP_Error from Divi, with Divi's code and details kept and an HTTP status (400 when Divi gives none).
@@ -1043,10 +1050,12 @@ if ( ! function_exists( 'd5b_tb_write' ) ) {
 			$cleared = true;
 		}
 		if ( function_exists( 'd5b_forget_divi_canvas_cache' ) ) { d5b_forget_divi_canvas_cache( $id ); }
+		// 2.7.0: a header, body or footer layout shows on many pages: clear every cached page.
+		$page_cache = function_exists( 'd5b_purge_page_cache' ) && d5b_purge_page_cache( 0 );
 		// new_hash is the hash of what is STORED: that is what the next expect_hash has to match.
 		return array( 'ok' => true, 'id' => $id, 'old_hash' => md5( $old ), 'new_hash' => md5( $back ),
 			'old_bytes' => strlen( $old ), 'new_bytes' => strlen( $back ), 'sent_bytes' => strlen( $content ),
-			'reserialised_on_save' => $rewritten, 'static_css_cache_cleared' => $cleared );
+			'reserialised_on_save' => $rewritten, 'static_css_cache_cleared' => $cleared, 'page_cache_cleared' => $page_cache );
 	}
 
 	/**
@@ -1198,7 +1207,37 @@ if ( ! function_exists( 'd5b_forget_divi_canvas_cache' ) ) {
 	 */
 	function d5b_divi_handles_canvas_cache(): bool {
 		if ( defined( 'ET_BUILDER_PRODUCT_VERSION' ) && version_compare( (string) ET_BUILDER_PRODUCT_VERSION, '5.21.0', '>=' ) ) { return true; }
+		return d5b_divi_transaction_running();
+	}
+	/** True while one of Divi's own transactions (Divi MCP) runs: it unhooks Divi's save_post cache handler for that time. */
+	function d5b_divi_transaction_running(): bool {
 		return class_exists( 'ET_Core_PageResource' ) && false === has_action( 'save_post', array( 'ET_Core_PageResource', 'save_post_cb' ) );
+	}
+	/**
+	 * 2.7.0: clear the page cache plugins (WP Fastest Cache, WP Rocket, LiteSpeed, W3TC, Super Cache, ...) through Divi's
+	 * own et_core_clear_wp_cache(): one post (and the homepage) for $post_id > 0, everything for 0. Why: Divi's own clear
+	 * after a Theme Builder layout or canvas save names that layout's id (no URL, nothing cleared), and its "clear all"
+	 * passes the word 'all' as if it were a post id, so cached pages stayed stale after every write until someone
+	 * cleared the cache by hand. Returns whether a clear was asked for (Divi present), not what the cache plugin did.
+	 */
+	function d5b_purge_page_cache( $post_id = 0 ): bool {
+		if ( ! function_exists( 'et_core_clear_wp_cache' ) ) { return false; }
+		$post_id = (int) $post_id;
+		et_core_clear_wp_cache( $post_id > 0 ? $post_id : '' );
+		return true;
+	}
+	/**
+	 * save_post of a canvas (any writer): clear the cached pages it shows on. A canvas of a page or post: that page;
+	 * of a Theme Builder layout, a Library item or global (no parent): everything. Never inside a Divi transaction.
+	 */
+	function d5b_purge_after_canvas_save( $post_id, $post = null ): void {
+		$post = $post ?: get_post( $post_id );
+		if ( ! $post || 'et_pb_canvas' !== $post->post_type || d5b_divi_transaction_running() ) { return; }
+		$parent = (int) get_post_meta( $post_id, '_divi_canvas_parent_post_id', true );
+		$pobj   = $parent > 0 ? get_post( $parent ) : null;
+		$ptype  = $pobj ? (string) $pobj->post_type : '';
+		$shared = array( 'et_header_layout', 'et_body_layout', 'et_footer_layout', 'et_template', 'et_pb_layout' );
+		d5b_purge_page_cache( ( '' !== $ptype && ! in_array( $ptype, $shared, true ) ) ? $parent : 0 );
 	}
 	/** save_post: any post that holds Divi 5 blocks (pages, posts, layouts, canvases) loses the cache on every save. */
 	function d5b_forget_divi_canvas_cache_on_save( $post_id, $post = null ): void {
@@ -1574,7 +1613,9 @@ function d5b_routes_page_building(): void {
 					: $css;
 				$result = wp_update_custom_css_post( $final );
 				if ( is_wp_error( $result ) ) { return $result; }
-				return array( 'ok' => true, 'previous_css' => $previous, 'css' => wp_get_custom_css( get_stylesheet() ) );
+				// 2.7.0: site CSS is inlined in every cached page: clear them all.
+				$page_cache = function_exists( 'd5b_purge_page_cache' ) && d5b_purge_page_cache( 0 );
+				return array( 'ok' => true, 'previous_css' => $previous, 'css' => wp_get_custom_css( get_stylesheet() ), 'page_cache_cleared' => $page_cache );
 			},
 		),
 	) );

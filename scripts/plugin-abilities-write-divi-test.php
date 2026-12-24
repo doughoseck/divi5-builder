@@ -269,6 +269,11 @@ $old_file = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'd5b-pb-ce24986-' . getmy
 $m5_n    = 0;
 $old_src = str_replace( 'if ( ! hash_equals( $current, $expect ) ) {', 'if ( ! hash_equals( $current, strtolower( $expect ) ) ) {', $old_src, $m5_n );
 check( 'Task 11 M5: the hash comparison of the old route is found once and given the same lowercase change', 1 === $m5_n );
+// 2.7.0, the second deliberate change: a TB write also reports page_cache_cleared (false here: no Divi, so no
+// et_core_clear_wp_cache in the snapshot run). The old file gets the same field, so everything else must still match.
+$pc_n    = 0;
+$old_src = str_replace( "'static_css_cache_cleared' => \$cleared );", "'static_css_cache_cleared' => \$cleared, 'page_cache_cleared' => false );", $old_src, $pc_n );
+check( '2.7.0: the old route\'s TB write result is found once and given the same page_cache_cleared field', 1 === $pc_n );
 file_put_contents( $old_file, $old_src );
 check( 'the file as it was at ce24986 comes from git, with the three route closures in it', false !== strpos( $old_src, '$tb_write = function' ) && false === strpos( $old_src, 'function d5b_tb_write' ) );
 list( $c1, $before, $e1 ) = $run( $old_file );
@@ -411,7 +416,30 @@ d5b_forget_divi_canvas_cache_on_save( $pP, get_post( $pP ) ); d5b_forget_divi_ca
 check( 'Divi 5.21+ clears the cache itself: the hook stays out even with Divi\'s handler hooked', array( array( 'z' ) ) === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) && array( array( 'z' ) ) === rows_of( $cS, '_divi_dynamic_assets_canvases_used' ) );
 $r9 = d5b_link_canvas( $pP, $cS );
 check( 'our own link-canvas still drops the parent\'s cache on Divi 5.21+ (an explicit clear in our own request)', is_array( $r9 ) && true === $r9['ok'] && array() === rows_of( $pP, '_divi_dynamic_assets_canvases_used' ) );
+// 2.7.0: page cache clears through Divi's et_core_clear_wp_cache (a stand-in that records what it was asked).
+check( 'without Divi\'s et_core_clear_wp_cache nothing is asked and the helper says so', ! function_exists( 'et_core_clear_wp_cache' ) && false === d5b_purge_page_cache( 0 ) );
+eval( 'function et_core_clear_wp_cache( $post_id = "" ) { $GLOBALS["T_page_cache"][] = $post_id; }' );
+$GLOBALS['T_page_cache'] = array();
+d5b_purge_after_canvas_save( $cS, get_post( $cS ) );
+check( 'a canvas of a page: that page\'s cached copy is cleared (Divi adds the homepage itself)', array( $pP ) === $GLOBALS['T_page_cache'] );
+$bL = t_add_post( array( 'post_type' => 'et_body_layout', 'post_content' => '<!-- wp:divi/placeholder --><!-- /wp:divi/placeholder -->' ) );
+$cT = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) );
+t_add_meta( $cT, '_divi_canvas_parent_post_id', (string) $bL );
+$cG = t_add_post( array( 'post_type' => 'et_pb_canvas', 'post_content' => '<!-- wp:divi/section {} --><!-- /wp:divi/section -->' ) );
+$GLOBALS['T_page_cache'] = array();
+d5b_purge_after_canvas_save( $cT, get_post( $cT ) ); d5b_purge_after_canvas_save( $cG, get_post( $cG ) );
+check( 'a canvas of a Theme Builder layout, and a global canvas: every cached page is cleared (asked with "")', array( '', '' ) === $GLOBALS['T_page_cache'] );
+$GLOBALS['T_page_cache'] = array();
+d5b_purge_after_canvas_save( $pP, get_post( $pP ) );
+check( 'a save of anything that is not a canvas clears nothing here', array() === $GLOBALS['T_page_cache'] );
 remove_action( 'save_post', $divi_cb, 10 );
+d5b_purge_after_canvas_save( $cS, get_post( $cS ) );
+check( 'inside a Divi transaction (its handler unhooked) a canvas save clears nothing', array() === $GLOBALS['T_page_cache'] );
+add_action( 'save_post', $divi_cb, 10, 3 );
+$tbL = t_add_post( array( 'post_type' => 'et_footer_layout', 'post_content' => '<!-- wp:divi/placeholder --><!-- wp:divi/section {} --><!-- /wp:divi/section --><!-- /wp:divi/placeholder -->' ) );
+$GLOBALS['T_page_cache'] = array();
+$rT = d5b_tb_put( $tbL, '<!-- wp:divi/placeholder --><!-- wp:divi/section {"a":1} --><!-- /wp:divi/section --><!-- /wp:divi/placeholder -->' );
+check( 'a Theme Builder layout write clears every cached page and says so (page_cache_cleared)', is_array( $rT ) && true === $rT['ok'] && true === $rT['page_cache_cleared'] && in_array( '', $GLOBALS['T_page_cache'], true ) );remove_action( 'save_post', $divi_cb, 10 );
 
 // =====================================================================================================
 echo "design system writes\n";
