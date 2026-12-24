@@ -3,7 +3,7 @@ Contributors: doughoseck
 Tags: divi, rest api
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 2.7.0
+Stable tag: 2.7.1
 License: MIT
 
 Build and edit Divi 5 pages over the REST API, plus optional media audit, media clean-up and updates, each behind a switch that is off by default.
@@ -28,6 +28,10 @@ Use at your own risk. With the AI abilities switched on, this plugin lets connec
 From then on, a plugin installed the first way gets its updates in Dashboard > Updates, from GitHub Releases. A must-use copy is updated by replacing the folder.
 
 == Changelog ==
+
+= 2.7.1 =
+* A canvas edit or a canvas link now also clears Divi's own CSS file of the page that shows it (of every page for a Theme Builder or global canvas). Divi writes a popup's module styles into that page's CSS file, so a restyled popup kept its old look until someone cleared Divi's CSS by hand.
+* Updating from 2.7.0 asks nothing again: no switch changes.
 
 = 2.7.0 =
 * Read a Divi document without downloading it: its block tree (every block's address, label, CSS id and classes, links, presets, hidden breakpoints and interaction ids), one block's settings, a map of which element opens or hides which (with targets found nowhere and canvases nothing points into), and a search for blocks by type or by any setting value in one document or across the site. Available to anyone who may edit the document, as REST routes and as the abilities divi-tree, divi-block-get, divi-interactions and divi-find. Nothing is written.
