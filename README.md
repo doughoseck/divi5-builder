@@ -18,6 +18,16 @@ must use Divi 5 [will not work with Divi 4 sites].
 > the block format was reverse-engineered from real sites and verified live, but it
 > can change between releases. Use on staging first. No warranty.
 
+> ⚠️ **A power tool for the people who run the site.** The plugin can change pages, Theme Builder layouts and
+> site settings, and, once an administrator switches them on, update or remove plugins, themes, WordPress itself
+> and user accounts. It only acts for someone who already has an administrator or editor login (or Application
+> Password) on that site, and everything beyond page building is off until an administrator turns it on in
+> Settings > Divi 5 Builder. Most changes can be undone: content writes keep a copy, plugin and theme updates keep
+> the old version for a rollback, and trashed items can be restored. Some cannot: a WordPress core update (only a
+> backup restore undoes it), deleting a plugin (its uninstall removes its data), a permanent delete, deleting a
+> user, a sent email. Take a backup first, try new things on a staging copy, and keep the risky switches off on
+> sites where you do not need them. Provided under the MIT licence, without warranty of any kind.
+
 > **Use at your own risk.** With the AI abilities switched on, this plugin lets connected
 > AI clients create, change, trash and (after a preview and a confirmation code) permanently
 > delete content on your site, and (with the risky switches) install, update, roll back and
