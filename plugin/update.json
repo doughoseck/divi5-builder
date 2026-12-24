@@ -3,7 +3,7 @@
   "version": "2.7.0",
   "tag": "v2026.12.24",
   "download_url": "https://github.com/doughoseck/divi5-builder/releases/download/v2026.12.24/divi5-builder.zip",
-  "sha256": "688923f1e89f4557cbec41adf98f819126c6d927a4673e8eb308998d18193a49",
+  "sha256": "fe56077e6aaf415489ccc4de4439082fa7cddca559fbaa037a0f5801952cfe53",
   "requires": "6.0",
   "requires_php": "7.4",
   "tested": "7.1",
