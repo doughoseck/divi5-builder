@@ -94,9 +94,6 @@ add_filter( 'register_post_type_args', 'd5b_canvas_rest_args', 10, 2 );
 // Late, so an old copy's routes are already there to see.
 add_action( 'rest_api_init', 'd5b_gate', 99 );
 
-// 2.7.0: the Divi read routes (tree, block, interactions, find). Always on, like page building; edit rights per document.
-add_action( 'rest_api_init', 'd5b_dr_routes' );
-
 // 2.4.2: every save of a post that holds Divi 5 blocks drops Divi's per-post canvas cache, which only the builder's own
 // save cleared before (a popup canvas linked or edited over REST stayed out of the page until then).
 // 2.6.1/2.7.0: stays out when Divi looks after that cache itself (5.21+, or inside a Divi MCP transaction); a canvas save
