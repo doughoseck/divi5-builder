@@ -463,10 +463,21 @@ A Divi 5 popup is a separate **Canvas** (an `et_pb_canvas` post) triggered by an
    the trigger attribute comes from the generic module wrapper). On Divi 5.9 only
    buttons did, so on an older site use a button or test first. Full list of the 8
    triggers and 14 effects: `references/divi5-interactions-canvases.md`.
+   **A Hero's (fullwidth header's) own two buttons cannot be triggers.** Empty them
+   (`text` and `linkUrl` to `''`, keep their styling) and give the Hero a child Group
+   (flex row, wrap, 15px gaps) holding two Button modules, each with the matching built-in
+   button's `button.decoration` copied unchanged; the quote one links to `#` and carries the
+   click interaction. Divi still prints the empty built-in wrapper, which adds a 20px gap,
+   so the site CSS needs `.et_pb_fullwidth_header .et_pb_header_button_wrapper:empty { display: none; }`
+   once. Full recipe: `references/divi5-interactions-canvases.md`, "Popup buttons in a Hero".
 4. **Link the canvas to the page** (essential — without it Divi won't append the
    canvas): `node scripts/wp.js <site> link-canvas <canvas_id> <page_id>`. This
    writes the meta the builder uses (`_divi_canvas_parent_post_id` on the canvas +
    `_divi_off_canvas_data` on the page). Requires the mu-plugin ≥ 1.2.
+   **One popup for several pages or layouts** (a quote form on the homepage and on every blog
+   post): `link-canvas <canvas_id> global`. A global canvas renders on any page where
+   something targets its id, so there is one popup to maintain. Check with `wp.js interactions <id>`
+   on each page or layout that uses it: the trigger must show `found_in: ["canvas:<canvas_id>"]`.
 5. **Verify:** `rendered <page_id>` should now contain the canvas content (e.g. the
    video `src`) appended, plus `et-interaction-target-<targetId>` and the button's
    `data-interaction-trigger`.

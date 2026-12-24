@@ -450,3 +450,40 @@ type. Verify three ways: direct address 301, the `dp_action` address 200 with th
   edit has migrated it. A section hidden only by a load interaction can show for a moment while the page loads, so
   this skill starts it hidden with `disabledOn` instead.
 - **Reading it back:** `wp.js interactions <layout id>` lists the button's target as `found_in: ["canvas:<id>"]`.
+
+## Popup buttons in a Hero (proven 2026-12-24, Divi 5.21.0, a live homepage)
+
+A Hero (`divi/fullwidth-header`) has two built-in buttons, `buttonOne` and `buttonTwo`. They are elements of the
+Hero, not modules, so they cannot carry an interaction: a Hero whose "Get a quote" button should open a canvas popup
+needs real Button modules. A Hero sits in a fullwidth section, so a Button cannot go beside it; but a Hero is a
+container, and Divi 5.21 renders its child modules inside `.header-content` (a flex column with a 20px gap), right
+after the built-in button wrapper (`FullwidthHeaderModule::render_callback`).
+
+1. **Read the Hero first** (`wp.js block-get <id> --at <address>`) and note each built-in button's text, link and
+   `decoration` (button, font, background, border, boxShadow). Never guess the styling.
+2. **Empty the built-in buttons** the way the builder does: `buttonOne.innerContent.desktop.value` and the same for
+   `buttonTwo` become `{"text":"","linkUrl":""}`. Keep their `decoration`, so retyping the text brings them back.
+3. **Add one child `divi/group`** to the Hero (the Hero's block changes from a `/-->` self-close to an opener, the
+   Group, and `<!-- /wp:divi/fullwidth-header -->`). Group layout:
+   `module.decoration.layout.desktop.value = {"display":"flex","flexDirection":"row","flexWrap":"wrap","columnGap":"15px","rowGap":"15px","justifyContent":"flex-start","alignItems":"center"}`
+   (`"center"` for a centred Hero). Divi's built-in buttons sit 15px apart, so the gap keeps desktop identical; on a
+   phone the stacked buttons get 15px between them instead of touching.
+4. **Two child `divi/button`s in the Group**, each with the matching built-in button's `decoration` copied unchanged
+   into `button.decoration`, and `module.decoration.layout.desktop.value = {"display":"block"}`. The popup one links
+   to `#` and carries the click `addVisibility` interaction (shape in "One interaction" above); the other keeps its
+   link. Admin labels that say what each does help the next person in the builder.
+5. **Site CSS, once per site** (Theme Options, `css-set --append`): Divi still prints the empty
+   `.et_pb_header_button_wrapper`, which takes one more 20px gap in the flex column and pushes the buttons down:
+   ```css
+   .et_pb_fullwidth_header .et_pb_header_button_wrapper:empty { display: none; }
+   ```
+   It only hides an EMPTY wrapper, so Heroes that still use their own buttons are untouched.
+6. **Write with `blocks.js replace`** and `update-page --expect-hash`, after trying the same content on a throwaway
+   published test page (trash it afterwards). Compare against the live page: each button's computed font, colour,
+   background, padding, size and its offset from the Hero title should match, at desktop and phone widths. Then
+   real clicks: opens, closes, a click in a form field keeps it open.
+
+The popup can be one global canvas (`link-canvas <id> global`) shared with other pages and Theme Builder layouts;
+`wp.js interactions <id>` must show each trigger `found_in: ["canvas:<id>"]`. Replacing a popup plugin that hooked
+onto a link (Popup Maker opens on `a[href="#get-quote"]`): afterwards `wp.js find --q "#get-quote"` must return
+nothing and no menu item may use it; then the site owner switches the plugin off.
